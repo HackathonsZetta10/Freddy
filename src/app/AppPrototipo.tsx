@@ -46,6 +46,9 @@ export default function AppPrototipo() {
           <Link className="btn ghost" to="/app/pasajero">
             Probar como pasajero
           </Link>
+          <Link className="btn ghost" to="/app/demoday">
+            Demo Day (pantalla en directo)
+          </Link>
           <Link className="btn light" to="/app/demo?reset=1">
             Empezar una travesía nueva
           </Link>

@@ -1,6 +1,7 @@
 /**
  * Shell del prototipo: rutas a pantalla completa (sin la cabecera de la web).
  *   /#/app/pasajero  · /#/app/barra · /#/app/manager · /#/app/demo (las tres a la vez)
+ *   /#/app/vivo (entrada con alias a la demo en vivo) · /#/app/demoday (pantalla proyectada con los pedidos en vivo)
  */
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
@@ -11,6 +12,8 @@ import PasajeroApp from './pasajero'
 import BarraApp from './barra'
 import ManagerApp from './manager'
 import ElegirPerfil from './ElegirPerfil'
+import Alias from './pasajero/Alias'
+import DemoDay from './demoday/DemoDay'
 
 /**
  * iframe a tamaño "real" (ancho × alto virtuales) escalado para caber en pantalla.
@@ -172,6 +175,8 @@ export default function ProtoShell() {
   // Barra y manager son vistas de tablet/escritorio. En un móvil en vertical se muestran giradas a horizontal:
   // se cargan en un iframe apaisado (para que su diseño responda al ancho horizontal) y el iframe se gira 90°.
   const { pathname } = useLocation()
+  // la pantalla Demo Day se proyecta: sin controles de demo flotantes
+  const esDemoDay = pathname.startsWith('/app/demoday')
   const vertical = useVerticalEstrecho()
   const apaisado = window.location.hash.includes('land=1')
   if (!embebido && !apaisado && vertical && /^\/app\/(barra|manager)/.test(pathname)) {
@@ -189,10 +194,12 @@ export default function ProtoShell() {
         <Route path="barra/*" element={<BarraApp />} />
         <Route path="manager/*" element={<ManagerApp />} />
         <Route path="demo" element={<Demo />} />
+        <Route path="vivo" element={<Alias />} />
+        <Route path="demoday" element={<DemoDay />} />
         <Route path="inicio" element={<ElegirPerfil />} />
         <Route path="*" element={<Navigate to="/app/inicio" replace />} />
       </Routes>
-      {!embebido && <DemoControls />}
+      {!embebido && !esDemoDay && <DemoControls />}
     </ToastProvider>
     </div>
   )

@@ -3,10 +3,12 @@
  * Centrada a ~480 px en escritorio y a pantalla completa en móvil. Navegación interna con estado.
  */
 import './pasajero.css'
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { ProtoChrome, useToast } from '../shared'
-import { EstadoPedido, eur, fase, login, useProtoState, ventajaVigente } from '../store'
+import { EstadoPedido, aliasDeTicket, entrarVivo, esTicketVivo, eur, fase, integrarPedidoVivo, login, useProtoState, ventajaVigente } from '../store'
+import { suscribirMisPedidos, useConexion } from '../vivo'
 import Welcome from './Welcome'
 import Viaje from './Viaje'
 import Carta from './Carta'
@@ -145,6 +147,9 @@ function Sesion() {
   const P = useP()
   const { s, t, billete, tab, dir, goTab, loadingTab, cart, cartCount, cartTotal, bump, sheet, openSheet, lang, setLang, big, setBig, contrast, setContrast, logout, mios } = P
   const online = s.ajustes.online
+  // billete en vivo: el aviso de conexión es el de Supabase (la cola offline simulada no aplica a sus pedidos)
+  const conexion = useConexion()
+  const sinConexion = esTicketVivo(billete.ticket) ? conexion === 'sin-conexion' : !online
   const cerrarSheet = useCallback(() => openSheet(null), [openSheet])
   const enCurso = mios.filter((p) => ['recibido', 'preparando', 'listo'].includes(p.estado)).length + s.pendientesOffline.filter((p) => p.ticket === billete.ticket).length
   const listos = mios.filter((p) => p.estado === 'listo').length
@@ -200,10 +205,10 @@ function Sesion() {
         </div>
 
         <AnimatePresence initial={false}>
-          {!online && (
+          {sinConexion && (
             <motion.div key="off" className="pj-offline" role="status" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
               <div>
-                <PI n="wifioff" size={17} /> {t('off')}
+                <PI n="wifioff" size={17} /> {esTicketVivo(billete.ticket) ? t('off.vivo') : t('off')}
               </div>
             </motion.div>
           )}
@@ -311,14 +316,34 @@ function Sesion() {
 }
 
 export default function PasajeroApp() {
-  useProtoState()
+  const s = useProtoState()
+  const navigate = useNavigate()
   const [ticket, setTicket] = useState<string | null>(() => {
     const t = ss.get('pj-ticket')
-    return t && login(t) ? t : null
+    if (!t) return null
+    // billete de la demo en vivo («VIVO-<alias>»): login() lo pasa a mayúsculas, así que se valida aparte (el billete se recrea abajo)
+    if (esTicketVivo(t)) return aliasDeTicket(t) ? t : null
+    return login(t) ? t : null
   })
-  const salir = useCallback(() => setTicket(null), [])
+  const alias = aliasDeTicket(ticket)
+  // ¿existe el billete en el estado local? (con un billete vivo, el estado pudo reiniciarse y haberlo borrado)
+  const hayBillete = !!ticket && (alias ? s.billetes.some((b) => b.ticket === ticket) : !!login(ticket))
 
-  if (ticket && login(ticket)) {
+  // billete vivo sin billete en local: se vuelve a crear ANTES de pintar (PJProvider no se monta hasta que existe)
+  useLayoutEffect(() => {
+    if (alias && !hayBillete) entrarVivo(alias)
+  }, [alias, hayBillete])
+
+  // pedidos del pasajero en vivo: carga inicial (también tras recargar) + cambios de estado en tiempo real → Tracker
+  useEffect(() => (alias ? suscribirMisPedidos(alias, integrarPedidoVivo) : undefined), [alias])
+
+  const salir = useCallback(() => {
+    setTicket(null)
+    if (alias) navigate('/app/vivo') // con alias, «cerrar sesión» vuelve a la pantalla de alias
+  }, [alias, navigate])
+
+  if (alias && !hayBillete) return null // solo hasta el useLayoutEffect de arriba (no llega a pintarse)
+  if (ticket && hayBillete) {
     return (
       <MotionConfig reducedMotion="user">
         <PJProvider ticket={ticket} onLogout={salir}>

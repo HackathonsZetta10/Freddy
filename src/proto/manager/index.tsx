@@ -1,7 +1,7 @@
 import './manager.css'
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ProtoChrome } from '../shared'
+import { IndicadorModo, ProtoChrome } from '../shared'
 import { fase, horaDe, setViaje, useProtoState } from '../store'
 import { Ico, usePausaCtl } from './util'
 import Vivo from './vivo'
@@ -36,7 +36,9 @@ export default function ManagerApp() {
   const titulo = NAV.find((n) => n.id === sec)!.full
   return (
     <div className="fob fob-root mg-app">
-      <ProtoChrome titulo="Manager" />
+      <ProtoChrome titulo="Manager">
+        <IndicadorModo />
+      </ProtoChrome>
       <div className="mg-body">
         <nav className="mg-side" aria-label="Secciones">
           <div className="mg-brand">

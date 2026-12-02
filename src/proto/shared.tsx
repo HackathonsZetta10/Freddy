@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
 import { Fase, irAFase, resetDemo, setOnline, setViaje, setAjustes, useProtoState, fase, horaDe } from './store'
+import { useConexion } from './vivo'
 
 // ---------------------------------------------------------------- pantalla completa
 export function useFullscreen() {
@@ -64,6 +65,39 @@ export function ProtoChrome({ titulo, children }: { titulo: string; children?: R
       {children}
       <FullscreenButton />
     </header>
+  )
+}
+
+// ---------------------------------------------------------------- indicador de modo (demo en vivo)
+/**
+ * Pastilla discreta para la cabecera (fondo navy) cuando la demo en vivo NO está conectada:
+ * «Modo local» (sin variables de Supabase) o «Sin conexión» (fallo de red). En 'vivo' no se muestra.
+ */
+export function IndicadorModo() {
+  const c = useConexion()
+  if (c === 'vivo') return null
+  const sin = c === 'sin-conexion'
+  return (
+    <span
+      role="status"
+      title={sin ? 'Sin conexión con la demo en vivo (Supabase)' : 'Modo local: sin demo en vivo (Supabase no configurado)'}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: '4px 10px',
+        borderRadius: 999,
+        fontSize: 12,
+        fontWeight: 700,
+        whiteSpace: 'nowrap',
+        flex: 'none',
+        background: sin ? '#fff4c2' : 'rgba(255,255,255,.12)',
+        color: sin ? '#7a5000' : 'rgba(255,255,255,.85)',
+      }}
+    >
+      <i aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: 'currentColor', opacity: 0.8 }} />
+      {sin ? 'Sin conexión' : 'Modo local'}
+    </span>
   )
 }
 

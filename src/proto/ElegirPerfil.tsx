@@ -8,6 +8,7 @@ const PERFILES = [
   { ruta: '/app/barra', titulo: 'Barra', disp: 'Tablet de cafetería', desc: 'Pedidos por franja, avisos de «listo», entrega con QR y bonos.' },
   { ruta: '/app/manager', titulo: 'Manager', disp: 'Escritorio', desc: 'Panel en vivo, alertas, carta y stock, Clase Oro y analítica.' },
   { ruta: '/app/demo', titulo: 'Demo de los 3 perfiles', disp: 'Mejor en pantalla grande', desc: 'Pasajero, barra y manager a la vez, compartiendo el mismo estado.' },
+  { ruta: '/app/demoday', titulo: 'Demo Day (pantalla en directo)', disp: 'Para proyectar', desc: 'Los pedidos que se hacen desde el QR aparecen en directo y se avanzan a mano.' },
 ]
 
 export default function ElegirPerfil() {

@@ -2,7 +2,7 @@ import './barra.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import Icon from '../../components/Icon'
-import { ProtoChrome } from '../shared'
+import { IndicadorModo, ProtoChrome } from '../shared'
 import { CafeteriaId, fase, horaDe, insumoLimitante, pedidosAbiertos, ProtoState, setPausa, useProtoState } from '../store'
 import { CAFS, CAF_CORTO, FASE_LABEL, Ico, useCafSeleccionada, pitar, useNow, usePedidosNuevos, useSilencio } from './util'
 import Tablero from './Tablero'
@@ -80,7 +80,9 @@ export default function BarraApp() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="fob fob-root br-root">
-        <ProtoChrome titulo="Barra" />
+        <ProtoChrome titulo="Barra">
+          <IndicadorModo />
+        </ProtoChrome>
         <div className="br-sr" role="status" aria-live="polite">
           {anuncio}
         </div>

@@ -1,7 +1,7 @@
 /** Hoja inferior: carrito → franja de recogida → pago simulado → confirmación (o pedido guardado offline / error). */
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CafeteriaId, LineaPedido, MotivoError, Pedido, ResultadoPedido, cotizar, crearPedido, eur, franjas, getState, horaDe, pedidosAbiertos, producto, soloBebidas, uid } from '../store'
+import { CafeteriaId, LineaPedido, MotivoError, Pedido, ResultadoPedido, cotizar, crearPedido, crearPedidoVivo, esTicketVivo, eur, franjas, getState, horaDe, pedidosAbiertos, producto, soloBebidas, uid } from '../store'
 import { ProductoArt } from '../shared'
 import { CheckDraw, PI, vibrar } from './ui'
 import { SelectorCafeteria } from './Carta'
@@ -32,6 +32,9 @@ export default function Checkout({ onClose }: { onClose: () => void }) {
   const [mesaRef, setMesaRef] = useState('')
   const [reintentando, setReintentando] = useState(false)
   const [sigueOffline, setSigueOffline] = useState(false)
+  const [enviando, setEnviando] = useState(false) // billete vivo: pago hecho, esperando a Supabase
+  const enVuelo = useRef(false) // evita dobles envíos (doble toque antes de que se pinte el paso «proceso»)
+  const vivo = esTicketVivo(billete.ticket)
   const key = useRef(uid())
   const intento = useRef<Intento | null>(null)
   const timer = useRef<number>()
@@ -74,6 +77,8 @@ export default function Checkout({ onClose }: { onClose: () => void }) {
   }, [paso, cart.length])
 
   const resolver = (r: ResultadoPedido, enReintento = false) => {
+    enVuelo.current = false
+    setEnviando(false)
     if (r.ok) {
       vibrar([30, 40, 60])
       setRes(r)
@@ -103,12 +108,33 @@ export default function Checkout({ onClose }: { onClose: () => void }) {
     setPaso('error')
   }
 
+  /** Billete vivo: inserta en Supabase (mismo clientKey en los reintentos: el store y la tabla no duplican). */
+  const enviarVivo = async (enReintento = false) => {
+    setEnviando(true)
+    const r = await crearPedidoVivo(intento.current!)
+    resolver(r, enReintento)
+  }
+
   const pagar = () => {
-    if (!sel || cart.length === 0) return
+    if (!sel || cart.length === 0 || enVuelo.current) return
+    enVuelo.current = true
     intento.current = { clientKey: key.current, billete, lineas: cart.map((l) => ({ ...l })), cafeteria: caf, franja: sel.idx, pago: metodo, sinPlastico, bono: bonoActivo?.codigo, mesa: mesaOn, mesaRef: mesaOn ? mesaRef : undefined }
     setPaso('proceso')
     vibrar(15)
-    timer.current = window.setTimeout(() => resolver(crearPedido(intento.current!)), 1400)
+    timer.current = window.setTimeout(() => (vivo ? void enviarVivo() : resolver(crearPedido(intento.current!))), 1400)
+  }
+
+  // reintento tras «sin conexión» (billete vivo): mismo intento y mismo clientKey
+  const reintentarVivo = async () => {
+    if (!intento.current || reintentando || enVuelo.current) return
+    enVuelo.current = true
+    setReintentando(true)
+    try {
+      const r = await crearPedidoVivo(intento.current)
+      resolver(r, true)
+    } finally {
+      setReintentando(false)
+    }
   }
 
   const reintentar = () => {
@@ -446,7 +472,7 @@ export default function Checkout({ onClose }: { onClose: () => void }) {
             <motion.circle cx="25" cy="25" r="21" fill="none" stroke="var(--fob-navy)" strokeWidth="4" strokeLinecap="round" strokeDasharray="40 100" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }} style={{ originX: '25px', originY: '25px' }} />
           </svg>
         </div>
-        <b className="pj-big-t">{gratis ? (bonoActivo ? t('b.checking') : t('or.line')) : t('y.auth')}</b>
+        <b className="pj-big-t">{enviando ? t('y.sending') : gratis ? (bonoActivo ? t('b.checking') : t('or.line')) : t('y.auth')}</b>
         <span className="pj-muted">{gratis ? bonoActivo?.codigo ?? '' : eur(total)}</span>
       </motion.div>
     )
@@ -561,8 +587,11 @@ export default function Checkout({ onClose }: { onClose: () => void }) {
   } else if (paso === 'error' && err) {
     const prod = err.detalle ? s.productos.find((p) => p.nombre === err.detalle) : undefined
     const esBono = err.motivo.startsWith('bono-')
-    const titulo = esBono ? t('e.bono.t') : err.motivo === 'solo-oro' ? t('e.oro.t') : t(err.motivo === 'franja-llena' ? 'e.franja.t' : err.motivo === 'sin-stock' ? 'e.stock.t' : err.motivo === 'pausa' ? 'e.pausa.t' : 'e.cerrado.t')
-    const msg = esBono
+    const red = err.motivo === 'sin-conexion'
+    const titulo = red ? t('e.red.t') : esBono ? t('e.bono.t') : err.motivo === 'solo-oro' ? t('e.oro.t') : t(err.motivo === 'franja-llena' ? 'e.franja.t' : err.motivo === 'sin-stock' ? 'e.stock.t' : err.motivo === 'pausa' ? 'e.pausa.t' : 'e.cerrado.t')
+    const msg = red
+      ? err.detalle || t('e.red')
+      : esBono
       ? err.motivo === 'bono-incompleto'
         ? t('e.bono-incompleto', { n: err.detalle ?? '' })
         : t('b.err.' + err.motivo.slice(5).replace('invalido', 'formato'))
@@ -620,12 +649,17 @@ export default function Checkout({ onClose }: { onClose: () => void }) {
               {t('e.bono.drop')}
             </button>
           )}
+          {red && (
+            <button className="fob-btn primary block" onClick={() => void reintentarVivo()} disabled={reintentando}>
+              {reintentando ? t('y.retrying') : t('y.retry')}
+            </button>
+          )}
           {err.motivo === 'cerrado' ? (
             <button className="fob-btn ghost block" onClick={onClose}>
               {t('close')}
             </button>
           ) : (
-            <button className={'fob-btn block ' + (err.motivo === 'franja-llena' || err.motivo === 'bono-incompleto' ? 'primary' : 'ghost')} onClick={volverACarrito}>
+            <button className={'fob-btn block ' + (err.motivo === 'franja-llena' || err.motivo === 'bono-incompleto' ? 'primary' : 'ghost')} onClick={volverACarrito} disabled={reintentando}>
               {t('e.fix')}
             </button>
           )}

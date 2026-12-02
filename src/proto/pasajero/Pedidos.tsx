@@ -55,7 +55,7 @@ export default function Pedidos() {
 
   const confirmarCancelar = () => {
     if (!aCancelar) return
-    const ok = cancelarPedido(aCancelar.id)
+    const ok = cancelarPedido(aCancelar.id, aCancelar.clientKey)
     setCancelId(null)
     vibrar(ok ? 20 : [40, 40, 40])
     if (!ok) toast({ titulo: t('o.cancel'), texto: t('bot.cancel.late', { id: aCancelar.id, st: t('o.st.' + aCancelar.estado) }), icono: 'bell' })

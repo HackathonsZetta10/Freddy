@@ -11,6 +11,7 @@
  * (o con update() para casos propios).
  */
 import { useSyncExternalStore } from 'react'
+import { hayVivo, insertarPedido, payloadDe, pedidoDeFila, setEstado as setEstadoVivo, type FilaPedido, type MotivoInsercion } from './vivo'
 
 // ---------------------------------------------------------------- tipos
 export type CafeteriaId = 'proa' | 'popa' | 'oro'
@@ -57,6 +58,7 @@ export type Pedido = {
   tarifaJoven?: boolean // el billete es Tarifa Joven y se aplicó la ventaja propuesta
   descuentoJoven?: number // € descontados por la ventaja Tarifa Joven (ya restados de `total`)
   bot?: boolean
+  vivo?: boolean // pedido de la demo en vivo (Supabase): id = numero de la base de datos; su estado solo llega de Supabase (el reloj no lo avanza)
   manual?: number // minuto simulado en que la barra lo movió a mano por última vez (el auto-avance le deja margen)
   t: Partial<Record<EstadoPedido | 'creado', number>> // marcas de tiempo (ms reales)
 }
@@ -1332,10 +1334,50 @@ export function login(ticket: string): Billete | null {
   return state.billetes.find((b) => b.ticket === t) ?? null
 }
 
+// ---------------------------------------------------------------- demo en vivo (billete de alias)
+const PREFIJO_VIVO = 'VIVO-'
+/** ¿Es un billete de la demo en vivo («VIVO-<alias>»)? */
+export const esTicketVivo = (ticket: string | null | undefined): boolean => !!ticket && ticket.startsWith(PREFIJO_VIVO)
+/** Alias de un billete en vivo, o null si no lo es. */
+export const aliasDeTicket = (ticket: string | null | undefined): string | null => (ticket && esTicketVivo(ticket) ? ticket.slice(PREFIJO_VIVO.length) : null)
+
+/**
+ * Entra en la demo en vivo con un alias: garantiza en `state.billetes` un billete de demo (clase estándar, idioma del navegador)
+ * y devuelve su ticket (`VIVO-<alias>`). Idempotente: se puede volver a llamar al montar el pasajero si el estado local se reinició.
+ */
+export function entrarVivo(alias: string): string {
+  const nombre = alias.trim()
+  const ticket = PREFIJO_VIVO + nombre
+  if (!state.billetes.some((b) => b.ticket === ticket)) {
+    const lang = (typeof navigator !== 'undefined' ? navigator.language || 'es' : 'es').toLowerCase()
+    const idioma: Billete['idioma'] = lang.startsWith('en') ? 'en' : lang.startsWith('de') ? 'de' : 'es'
+    const billete: Billete = { ticket, nombre, clase: 'estandar', idioma, plus: 0 }
+    update((s) => (s.billetes.some((b) => b.ticket === ticket) ? s : { ...s, billetes: [...s.billetes, billete] }))
+  }
+  return ticket
+}
+
 export type ResultadoPedido =
   | { ok: true; pedido: Pedido; offline: boolean; duplicado: boolean }
   | { ok: false; motivo: MotivoError; detalle?: string }
-export type MotivoError = 'solo-oro' | 'cerrado' | 'pausa' | 'franja-llena' | 'sin-stock' | 'bono-invalido' | 'bono-ajeno' | 'bono-usado' | 'bono-caducado' | 'bono-incompleto'
+/** 'sin-conexion': solo en `crearPedidoVivo`, cuando falla la inserción en Supabase (`detalle` lleva un mensaje corto en español). */
+export type MotivoError = 'solo-oro' | 'cerrado' | 'pausa' | 'franja-llena' | 'sin-stock' | 'bono-invalido' | 'bono-ajeno' | 'bono-usado' | 'bono-caducado' | 'bono-incompleto' | 'sin-conexion'
+
+/** Datos de entrada de `crearPedido` / `crearPedidoVivo`. */
+export type EntradaPedido = {
+  clientKey: string
+  billete: Billete
+  lineas: LineaPedido[]
+  cafeteria: CafeteriaId
+  franja: number
+  pago: Pedido['pago']
+  sinPlastico?: boolean
+  bono?: string // código del bono a canjear en este pedido (de un solo uso)
+  canal?: 'barra'
+  mesa?: boolean // Clase Oro: servir en mi mesa del salón Oro
+  mesaRef?: string
+  bot?: boolean
+}
 
 /** Relee el estado de localStorage: otra pestaña puede haber canjeado un bono sin que haya llegado aún el aviso del canal. */
 function refrescarDesdeAlmacen() {
@@ -1352,28 +1394,19 @@ function refrescarDesdeAlmacen() {
   }
 }
 
-/**
- * Crea un pedido de forma idempotente: si ya existe uno con la misma clientKey, devuelve ese
- * (así un reintento por mala conexión nunca duplica pedido ni cobro).
- */
-export function crearPedido(input: {
-  clientKey: string
-  billete: Billete
-  lineas: LineaPedido[]
-  cafeteria: CafeteriaId
-  franja: number
-  pago: Pedido['pago']
-  sinPlastico?: boolean
-  bono?: string // código del bono a canjear en este pedido (de un solo uso)
-  canal?: 'barra'
-  mesa?: boolean // Clase Oro: servir en mi mesa del salón Oro
-  mesaRef?: string
-  bot?: boolean
-}): ResultadoPedido {
+/** Pedido validado y construido, aún sin confirmar (sin efectos sobre el estado). */
+type Borrador = { input: EntradaPedido; pedido: Pedido; bono?: Bono; cons: Record<string, number>; valorBono: number }
+type Preparado =
+  | { ok: true; existente: Pedido; offline: boolean }
+  | { ok: true; existente?: undefined; borrador: Borrador }
+  | { ok: false; motivo: MotivoError; detalle?: string }
+
+/** Valida y construye el pedido SIN efectos. Si ya existe uno con la misma clientKey, lo devuelve como `existente`. */
+function prepararPedido(input: EntradaPedido): Preparado {
   if (input.bono) refrescarDesdeAlmacen()
   const s = state
   const existente = [...s.pedidos, ...s.pendientesOffline].find((p) => p.clientKey === input.clientKey)
-  if (existente) return { ok: true, pedido: existente, offline: !s.pedidos.includes(existente), duplicado: true }
+  if (existente) return { ok: true, existente, offline: !s.pedidos.includes(existente) }
   if (!pedidosAbiertos(s)) return { ok: false, motivo: 'cerrado' }
   // bono: debe existir, ser de este billete (si es de billete), estar disponible y el carrito debe contener lo que cubre
   let bono: Bono | undefined
@@ -1430,11 +1463,23 @@ export function crearPedido(input: {
     bot: input.bot,
     t: { creado: Date.now(), recibido: Date.now() },
   }
-  const offline = !s.ajustes.online && !input.bot
+  return { ok: true, borrador: { input, pedido, bono, cons, valorBono: cot.valorBono } }
+}
+
+/**
+ * Confirma un borrador: descuenta inventario, canjea el bono y guarda el pedido (en una sola transacción `update`).
+ *  - Local: incrementa `siguienteId`; sin conexión simulada queda en `pendientesOffline`.
+ *  - Vivo (`vivo.numero`): id = numero de Supabase, `vivo: true`, no gasta `siguienteId` y nunca va a la cola offline.
+ * Devuelve null si el bono se canjeó en otra pestaña mientras tanto.
+ */
+function confirmarPedido(b: Borrador, vivo?: { numero: number }): { pedido: Pedido; offline: boolean } | null {
+  const { input, bono, cons } = b
+  const pedido: Pedido = vivo ? { ...b.pedido, id: vivo.numero, vivo: true } : b.pedido
+  const offline = !vivo && !state.ajustes.online && !input.bot
   let conflicto = false
   update((st) => {
     // un solo uso: se revalida dentro de la transacción y el bono queda canjeado (también si el pedido queda en cola offline)
-    if (bono && st.bonos.find((b) => b.codigo === bono!.codigo)?.estado !== 'disponible') {
+    if (bono && st.bonos.find((x) => x.codigo === bono.codigo)?.estado !== 'disponible') {
       conflicto = true
       return st
     }
@@ -1450,14 +1495,86 @@ export function crearPedido(input: {
     return {
       ...conInv,
       productos,
-      siguienteId: st.siguienteId + 1,
+      siguienteId: vivo ? st.siguienteId : st.siguienteId + 1,
       pedidos: offline ? st.pedidos : [...st.pedidos, pedido],
       pendientesOffline: offline ? [...st.pendientesOffline, pedido] : st.pendientesOffline,
-      bonos: bono ? st.bonos.map((b) => (b.codigo === bono!.codigo ? { ...b, estado: 'canjeado' as const, canjeadoEn: { pedido: pedido.id, t: Date.now(), hora: horaDe(st, st.viaje.minuto), valor: cot.valorBono } } : b)) : st.bonos,
+      bonos: bono ? st.bonos.map((x) => (x.codigo === bono.codigo ? { ...x, estado: 'canjeado' as const, canjeadoEn: { pedido: pedido.id, t: Date.now(), hora: horaDe(st, st.viaje.minuto), valor: b.valorBono } } : x)) : st.bonos,
     }
   })
-  if (conflicto) return { ok: false, motivo: 'bono-usado', detalle: input.bono }
-  return { ok: true, pedido, offline, duplicado: false }
+  return conflicto ? null : { pedido, offline }
+}
+
+/**
+ * Crea un pedido de forma idempotente: si ya existe uno con la misma clientKey, devuelve ese
+ * (así un reintento por mala conexión nunca duplica pedido ni cobro).
+ */
+export function crearPedido(input: EntradaPedido): ResultadoPedido {
+  const r = prepararPedido(input)
+  if (!r.ok) return r
+  if (r.existente) return { ok: true, pedido: r.existente, offline: r.offline, duplicado: true }
+  const c = confirmarPedido(r.borrador)
+  if (!c) return { ok: false, motivo: 'bono-usado', detalle: input.bono }
+  return { ok: true, pedido: c.pedido, offline: c.offline, duplicado: false }
+}
+
+const MENSAJE_INSERCION: Record<MotivoInsercion, string> = {
+  'sin-cliente': 'Sin conexión con Supabase',
+  red: 'Sin conexión: inténtalo de nuevo',
+  alias: 'Tu alias ya no existe: vuelve a entrar',
+  'demasiado-grande': 'El pedido es demasiado grande',
+  rechazado: 'No se pudo enviar el pedido',
+}
+const enVuelo = new Map<string, Promise<ResultadoPedido>>()
+
+/**
+ * Pedido de la demo en vivo: misma validación que `crearPedido`, pero se inserta en Supabase (`pedidos`) con
+ * `client_key` y alias = nombre del billete, y se confirma en local con id = numero y `vivo: true`.
+ *  - Sin Supabase configurado (`!hayVivo()`), es un `crearPedido` normal.
+ *  - Idempotente por clientKey (también con dos llamadas a la vez); la cola offline simulada no aplica.
+ *  - Si la inserción falla: `{ ok: false, motivo: 'sin-conexion', detalle: <mensaje corto> }`.
+ */
+export function crearPedidoVivo(input: EntradaPedido): Promise<ResultadoPedido> {
+  if (!hayVivo()) return Promise.resolve(crearPedido(input))
+  const previo = enVuelo.get(input.clientKey)
+  if (previo) return previo
+  const p = (async (): Promise<ResultadoPedido> => {
+    const r = prepararPedido(input)
+    if (!r.ok) return r
+    if (r.existente) return { ok: true, pedido: r.existente, offline: false, duplicado: true }
+    const ins = await insertarPedido({ clientKey: input.clientKey, alias: input.billete.nombre, payload: payloadDe(r.borrador.pedido) })
+    if (!ins.ok) return { ok: false, motivo: 'sin-conexion', detalle: MENSAJE_INSERCION[ins.motivo] }
+    // durante la espera pudo llegar el mismo pedido por la suscripción (integrarPedidoVivo)
+    const ya = state.pedidos.find((x) => x.clientKey === input.clientKey)
+    if (ya) return { ok: true, pedido: ya, offline: false, duplicado: true }
+    const c = confirmarPedido(r.borrador, { numero: ins.numero })
+    if (!c) {
+      // el bono se canjeó en otra pestaña mientras se insertaba: se anula el pedido ya insertado
+      void setEstadoVivo(ins.numero, 'cancelado').then((x) => {
+        if (!x.ok) console.warn('[vivo] no se pudo anular el pedido', ins.numero, x.error)
+      })
+      return { ok: false, motivo: 'bono-usado', detalle: input.bono }
+    }
+    return { ok: true, pedido: c.pedido, offline: false, duplicado: false }
+  })().finally(() => enVuelo.delete(input.clientKey))
+  enVuelo.set(input.clientKey, p)
+  return p
+}
+
+/** Aplica al pedido local (por clientKey) el estado que llega de Supabase, si existe y ha cambiado (marca `t[estado]`). */
+export function aplicarEstadoVivo(clientKey: string, estado: EstadoPedido) {
+  const p = state.pedidos.find((x) => x.clientKey === clientKey)
+  if (!p || p.estado === estado) return
+  update((s) => ({ ...s, pedidos: s.pedidos.map((x) => (x.clientKey === clientKey && x.estado !== estado ? { ...x, estado, t: { ...x.t, [estado]: Date.now() } } : x)) }))
+}
+
+/**
+ * Integra en ProtoState una fila de Supabase del propio pasajero: si el pedido no está en local (p. ej. tras recargar con
+ * el estado reiniciado) lo añade con `vivo: true` sin tocar inventario ni `siguienteId`; si ya está, aplica su estado.
+ */
+export function integrarPedidoVivo(fila: FilaPedido) {
+  if (state.pedidos.some((x) => x.clientKey === fila.client_key)) return aplicarEstadoVivo(fila.client_key, fila.estado)
+  const pedido = pedidoDeFila(fila)
+  update((s) => (s.pedidos.some((x) => x.clientKey === fila.client_key) ? s : { ...s, pedidos: [...s.pedidos, pedido] }))
 }
 
 /** Clase Oro: solicitud de soporte prioritario (incidencia o cambio). Llega al responsable como alerta destacada. */
@@ -1507,7 +1624,7 @@ export function estadoPorReloj(s: Pick<ProtoState, 'ajustes'>, p: Pick<Pedido, '
 /** Un paso de auto-avance (nunca retrocede ni salta). `entregado` solo lo marca la barra con el QR: un pedido listo se queda en listo. */
 function autoAvanzar(s: ProtoState, minuto: number, ahora: number): Pedido[] {
   return s.pedidos.map((p) => {
-    if (p.bot || (p.estado !== 'recibido' && p.estado !== 'preparando')) return p
+    if (p.bot || p.vivo || (p.estado !== 'recibido' && p.estado !== 'preparando')) return p
     const objetivo = ORDEN_AUTO.indexOf(estadoPorReloj(s, p, minuto))
     const actual = ORDEN_AUTO.indexOf(p.estado)
     if (objetivo <= actual) return p
@@ -1608,8 +1725,9 @@ export function reponerInsumo(iid: string) {
 }
 
 /** Cancelación del pasajero: solo mientras está «recibido». Devuelve el stock. */
-export function cancelarPedido(id: number): boolean {
-  const p = state.pedidos.find((x) => x.id === id)
+export function cancelarPedido(id: number, clientKey?: string): boolean {
+  // con clientKey se identifica sin ambigüedad: el numero de un pedido vivo puede coincidir con el id de un pedido local
+  const p = state.pedidos.find((x) => (clientKey ? x.clientKey === clientKey : x.id === id))
   if (!p || p.estado !== 'recibido') return false
   update((s) => {
     const conInv = aplicarMovimientos(s, consumo(s, p.lineas), 'cancelacion', `#${id}`)
@@ -1617,13 +1735,18 @@ export function cancelarPedido(id: number): boolean {
       ...conInv,
       // el bono vuelve a estar disponible (si el pedido se cancela, el código no se pierde)
       bonos: p.bono ? s.bonos.map((b) => (b.codigo === p.bono!.codigo && b.canjeadoEn?.pedido === id ? { ...b, estado: 'disponible' as const, canjeadoEn: undefined } : b)) : s.bonos,
-      pedidos: s.pedidos.map((x) => (x.id === id ? { ...x, estado: 'cancelado', t: { ...x.t, cancelado: Date.now() } } : x)),
+      pedidos: s.pedidos.map((x) => (x.clientKey === p.clientKey ? { ...x, estado: 'cancelado', t: { ...x.t, cancelado: Date.now() } } : x)),
       productos: conInv.productos.map((pr) => {
         const l = p.lineas.find((x) => x.pid === pr.id)
         return l && !s.escandallos[pr.id] ? { ...pr, stock: pr.stock + l.qty } : pr
       }),
     }
   })
+  // pedido en vivo: también se cancela en Supabase (sin esperar; si falla, queda en el log)
+  if (p.vivo)
+    void setEstadoVivo(id, 'cancelado').then((r) => {
+      if (!r.ok) console.warn('[vivo] no se pudo cancelar en Supabase', id, r.error)
+    })
   return true
 }
 
