@@ -509,3 +509,51 @@
 .br-va-prev h3 { display: flex; align-items: center; gap: 8px; }
 .br-va-prev p { font-size: 13px; margin: 2px 0 10px; }
 .br-franjas .n em.va { color: var(--fob-navy); }
+
+/* ---- demo en vivo: marca «en directo» y vista en grande de un pedido ---- */
+.br-live { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; background: var(--fob-red); color: #fff; white-space: nowrap; }
+.br-live i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: br-live-pulso 1.6s ease-in-out infinite; }
+@keyframes br-live-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.br-done .br-live { margin-left: 6px; padding: 1px 7px; font-size: 10.5px; }
+.br-card { cursor: pointer; }
+.br-card:focus-visible { outline: 3px solid var(--fob-navy-3); outline-offset: 2px; }
+.br-card.vivo:not(.oro) { border-color: var(--fob-red); box-shadow: 0 0 0 3px rgba(215,20,26,.10), var(--fob-shadow); }
+
+.br-big-bg { z-index: 140; padding: 24px; }
+.br-big { width: min(1120px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--fob-bg); border-radius: 22px; overflow: hidden; box-shadow: 0 30px 90px rgba(0,0,0,.4); }
+.br-big.vivo { box-shadow: 0 0 0 4px var(--fob-red), 0 30px 90px rgba(0,0,0,.4); }
+.br-big-h { flex: none; display: flex; align-items: center; gap: 18px; padding: 16px 18px 16px 26px; background: var(--fob-navy); color: #fff; }
+.br-big-num { font-size: clamp(48px, 6.5vw, 88px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--fob-yellow); }
+.br-big-who { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.br-big-who b { font-size: clamp(24px, 3vw, 40px); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-big-who span { font-size: clamp(14px, 1.5vw, 18px); font-weight: 600; opacity: .8; }
+.br-big-h .br-timer { font-size: clamp(18px, 2vw, 24px); padding: 8px 12px; }
+.br-big-x { flex: none; width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.12); }
+.br-big-x:hover { background: rgba(255,255,255,.22); }
+.br-big-x:focus-visible, .br-big .br-adv:focus-visible { outline: 3px solid var(--fob-yellow); outline-offset: 2px; }
+.br-big-body { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 26px; display: grid; gap: 20px; align-content: start; }
+.br-big-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: clamp(26px, 3.4vw, 46px); font-weight: 700; line-height: 1.2; color: var(--fob-text); }
+.br-big-lines b { display: inline-block; min-width: 2.2em; color: var(--fob-navy); }
+.br-big-lines .br-shop-tag { font-size: .4em; }
+.br-big-info { margin: 0; display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.br-big-info dt { font-size: clamp(12px, 1.2vw, 15px); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--fob-muted); }
+.br-big-info dd { margin: 2px 0 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 800; color: var(--fob-navy); }
+.br-big-tags { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.br-big-tags > * { font-size: clamp(14px, 1.4vw, 18px); padding: 5px 14px; }
+.br-big-tags .br-live i { width: 10px; height: 10px; }
+.br-big-f { flex: none; display: flex; align-items: center; gap: 18px; padding: 16px 26px; background: #fff; border-top: 1px solid var(--fob-line); }
+.br-big-total { display: grid; }
+.br-big-total span { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--fob-muted); }
+.br-big-total b { font-size: clamp(28px, 3.2vw, 44px); line-height: 1.05; color: var(--fob-navy); font-variant-numeric: tabular-nums; }
+.br-big-f .br-adv { width: auto; min-width: min(320px, 50%); min-height: 68px; margin-left: auto; font-size: clamp(20px, 2.2vw, 26px); border-radius: 14px; }
+@media (max-width: 720px) {
+  .br-big-bg { padding: 8px; }
+  .br-big-h { flex-wrap: wrap; padding: 12px 12px 12px 16px; gap: 10px; }
+  .br-big-h .br-timer { order: 3; }
+  .br-big-body { padding: 16px; }
+  .br-big-f { flex-wrap: wrap; padding: 12px 16px; }
+  .br-big-f .br-adv { width: 100%; min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .br-live i { animation: none !important; }
+}

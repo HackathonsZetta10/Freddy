@@ -17,6 +17,8 @@ import Stack from './pages/Stack'
 import AppPrototipo from './app/AppPrototipo'
 // El prototipo se carga aparte para que la web de entregables siga siendo ligera
 const ProtoShell = lazy(() => import('./proto/ProtoShell'))
+// Demo Day también va aparte: usa el store del prototipo y el cliente de Supabase
+const DemoDay = lazy(() => import('./pages/DemoDay'))
 import { ENTREGABLES } from './data/entregables'
 import Icon from './components/Icon'
 
@@ -101,8 +103,9 @@ export default function App() {
             ))}
             <NavLink to="/futuro">Futuro</NavLink>
             <NavLink to="/stack">Stack</NavLink>
-            <NavLink to="/prototipo" className={({ isActive }) => `nav-proto${isActive ? ' active' : ''}`}>
-              Prototipo
+            <NavLink to="/prototipo">Prototipo</NavLink>
+            <NavLink to="/demoday" className={({ isActive }) => `nav-proto${isActive ? ' active' : ''}`}>
+              Demo Day
             </NavLink>
           </nav>
         </div>
@@ -132,6 +135,14 @@ export default function App() {
           <Route path="/comunicacion" element={<Comunicacion />} />
           <Route path="/journey" element={<Journey />} />
           <Route path="/prototipo/*" element={<AppPrototipo />} />
+          <Route
+            path="/demoday"
+            element={
+              <Suspense fallback={<p className="muted">Cargando Demo Day…</p>}>
+                <DemoDay />
+              </Suspense>
+            }
+          />
           <Route path="/piloto" element={<Piloto />} />
           <Route path="/futuro" element={<Roadmap />} />
           <Route path="/stack" element={<Stack />} />

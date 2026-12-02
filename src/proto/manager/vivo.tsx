@@ -1,7 +1,7 @@
-import { ReactNode, useMemo } from 'react'
+import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Alerta, CafeteriaId, Pedido, ProtoState, enviarMensaje, eur, horaDe, kpis, ocupacionFrio, porciones, reponerInsumo, resolverAlerta, setAjustes } from '../store'
+import { Alerta, CafeteriaId, Pedido, ProtoState, enviarMensaje, eur, horaDe, kpis, ocultarPedido, ocupacionFrio, porciones, reponerInsumo, resolverAlerta, setAjustes } from '../store'
 import { useToast } from '../shared'
 import Mapa from './mapa'
 import { C, CAFS, CAF_COLOR, Card, Counter, Ico, PausaCtl, cuentaAtras, hace, num, useNow } from './util'
@@ -158,17 +158,43 @@ type Ev = { key: string; t: number; tipo: 'nuevo' | 'listo' | 'entregado' | 'can
 const EV_TXT: Record<Ev['tipo'], string> = { nuevo: 'Nuevo pedido', listo: 'Listo para recoger', entregado: 'Entregado', cancelado: 'Cancelado' }
 const EV_COL: Record<Ev['tipo'], string> = { nuevo: C.navy, listo: C.teal, entregado: C.sky, cancelado: C.gold }
 
+/**
+ * Moderación de la demo en vivo: botón discreto «ocultar» con confirmación de dos toques (el segundo toque, antes de 4 s, oculta).
+ * Oculta el pedido en local y en Supabase; desaparece de todas las vistas de barra y manager.
+ */
+function Ocultar({ p, conf, setConf }: { p: Pedido; conf: boolean; setConf: (k: string | null) => void }) {
+  const toast = useToast()
+  const pulsar = async () => {
+    if (!conf) return setConf(p.clientKey)
+    setConf(null)
+    const r = await ocultarPedido(p.clientKey)
+    if (!r.ok) toast({ titulo: `No se pudo ocultar en Supabase el pedido #${p.id}`, texto: `${r.error}. Queda oculto en este panel.`, icono: 'wifi' })
+  }
+  return (
+    <button className={`mg-ocultar${conf ? ' conf' : ''}`} onClick={pulsar} aria-label={conf ? `Confirmar: ocultar el pedido ${p.id} de ${p.nombre}` : `Ocultar el pedido ${p.id} de ${p.nombre}`}>
+      {conf ? '¿Ocultar?' : 'ocultar'}
+    </button>
+  )
+}
+
 function Feed({ s, now }: { s: ProtoState; now: number }) {
   const evs = useMemo(() => {
     const out: Ev[] = []
     for (const p of s.pedidos) {
-      if (p.t.creado) out.push({ key: `${p.id}n`, t: p.t.creado, tipo: 'nuevo', p })
-      if (p.t.listo) out.push({ key: `${p.id}l`, t: p.t.listo, tipo: 'listo', p })
-      if (p.t.entregado) out.push({ key: `${p.id}e`, t: p.t.entregado, tipo: 'entregado', p })
-      if (p.t.cancelado) out.push({ key: `${p.id}c`, t: p.t.cancelado, tipo: 'cancelado', p })
+      if (p.t.creado) out.push({ key: `${p.clientKey}n`, t: p.t.creado, tipo: 'nuevo', p })
+      if (p.t.listo) out.push({ key: `${p.clientKey}l`, t: p.t.listo, tipo: 'listo', p })
+      if (p.t.entregado) out.push({ key: `${p.clientKey}e`, t: p.t.entregado, tipo: 'entregado', p })
+      if (p.t.cancelado) out.push({ key: `${p.clientKey}c`, t: p.t.cancelado, tipo: 'cancelado', p })
     }
     return out.sort((a, b) => b.t - a.t).slice(0, 12)
   }, [s.pedidos])
+  // confirmación de «ocultar» (clientKey del pedido pendiente de confirmar); caduca a los 4 s
+  const [conf, setConf] = useState<string | null>(null)
+  useEffect(() => {
+    if (!conf) return
+    const id = window.setTimeout(() => setConf(null), 4000)
+    return () => window.clearTimeout(id)
+  }, [conf])
   return (
     <Card title="Actividad en tiempo real" sub="Pedidos, entregas y cancelaciones" className="mg-feed-card">
       {evs.length === 0 && <p className="mg-empty">Aún no hay actividad. Cuando entren pedidos aparecerán aquí al instante.</p>}
@@ -180,6 +206,11 @@ function Feed({ s, now }: { s: ProtoState; now: number }) {
               <div>
                 <b>
                   {EV_TXT[e.tipo]} #{e.p.id}
+                  {e.p.vivo && (
+                    <em className="mg-live" title="Pedido real hecho ahora desde un móvil (demo en vivo)">
+                      en directo
+                    </em>
+                  )}
                 </b>
                 <span>
                   {e.p.nombre} · {s.cafeterias[e.p.cafeteria].nombre.replace('Cafetería ', '')} · {eur(e.p.total)}
@@ -189,7 +220,10 @@ function Feed({ s, now }: { s: ProtoState; now: number }) {
                   {e.p.bono && e.tipo === 'nuevo' ? ` · bono ${e.p.bono.codigo}` : ''}
                 </span>
               </div>
-              <time>{hace(now - e.t)}</time>
+              <div className="mg-feed-r">
+                <time>{hace(now - e.t)}</time>
+                {e.p.vivo && <Ocultar p={e.p} conf={conf === e.p.clientKey} setConf={setConf} />}
+              </div>
             </motion.li>
           ))}
         </AnimatePresence>

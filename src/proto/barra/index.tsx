@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import Icon from '../../components/Icon'
 import { IndicadorModo, ProtoChrome } from '../shared'
-import { CafeteriaId, fase, horaDe, insumoLimitante, pedidosAbiertos, ProtoState, setPausa, useProtoState } from '../store'
+import { CafeteriaId, fase, horaDe, insumoLimitante, pedidosAbiertos, ProtoState, setPausa, useProtoVisible } from '../store'
 import { CAFS, CAF_CORTO, FASE_LABEL, Ico, useCafSeleccionada, pitar, useNow, usePedidosNuevos, useSilencio } from './util'
 import Tablero from './Tablero'
 import Escaner from './Escaner'
@@ -58,7 +58,7 @@ function useAvisosAgotado(s: ProtoState, silencio: boolean) {
 }
 
 export default function BarraApp() {
-  const s = useProtoState()
+  const s = useProtoVisible() // sin los pedidos ocultos por moderación (demo en vivo)
   const [caf, setCaf] = useCafSeleccionada()
   const [tab, setTab] = useState<Tab>('pedidos')
   const [scan, setScan] = useState(false)

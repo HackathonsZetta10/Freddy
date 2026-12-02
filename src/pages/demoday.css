@@ -1,0 +1,80 @@
+/* Demo Day (#/demoday): QR + Barra y Manager en vivo para proyectar en 16:9. Prefijo dd- */
+
+/* Cabecera compacta: texto a la izquierda, QR grande a la derecha */
+.dd-head { display: flex; gap: 28px; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 16px; }
+.dd-intro { min-width: 0; }
+.dd-intro p { margin-bottom: 10px; }
+.dd-qr { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.dd-qr-img { width: 240px; background: #fff; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.dd-qr b { color: var(--navy); font-size: 14px; }
+
+/* Indicador de conexión */
+.dd-estado { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.dd-estado i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.dd-estado.vivo { background: #dcf1ec; color: #1b6b60; }
+.dd-estado.vivo i { animation: dd-latido 1.6s ease-in-out infinite; }
+.dd-estado.sin { background: #fff4c2; color: #6b5300; }
+@keyframes dd-latido { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .dd-estado.vivo i { animation: none; } }
+
+/* Escenario: sale del ancho de 1200 px de la web para aprovechar el proyector */
+.dd-escenario { width: min(1840px, calc(100vw - 40px)); margin-left: 50%; transform: translateX(-50%); }
+.dd-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.dd-zona { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; height: max(440px, calc(100vh - 150px)); position: relative; background: var(--bg); }
+.dd-zona.v-barra, .dd-zona.v-manager { grid-template-columns: minmax(0, 1fr); }
+.dd-pantalla { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dd-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--navy); margin-bottom: 6px; }
+.dd-label span { color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; }
+
+/* Marcos (como los de la demo de 3 perfiles): tablet oscura y escritorio claro.
+   El marco se ajusta al iframe escalado y se centra en su columna. */
+.dd-marco { flex: 1; min-height: 0; display: flex; }
+.dd-caja { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.dd-escalado { position: relative; overflow: hidden; flex: none; box-sizing: content-box; }
+.dd-escalado iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: top left; background: #fff; display: block; }
+.dd-tablet .dd-escalado { border: 12px solid #141b2b; border-radius: 26px; box-shadow: 0 20px 40px rgba(16,36,72,.18); }
+.dd-desk .dd-escalado { border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 40px rgba(16,36,72,.14); }
+/* el borde de la tablet ocupa sitio: se descuenta de la caja para que el conjunto quepa */
+.dd-tablet .dd-caja { padding: 12px; }
+.dd-desk .dd-caja { padding: 1px; }
+
+/* Pantalla completa de la zona de iframes */
+.dd-zona:fullscreen { height: 100vh; padding: 20px 24px; background: #fff; }
+.dd-salir { position: absolute; top: 10px; right: 12px; z-index: 2; border: 1px solid var(--line); background: rgba(255,255,255,.9); color: var(--navy); font-weight: 700; font-size: 12px; padding: 4px 12px; border-radius: 999px; opacity: .55; }
+.dd-salir:hover, .dd-salir:focus-visible { opacity: 1; }
+
+/* Controles de la demo, plegables y discretos */
+.dd-controles { margin-top: 20px; padding: 0; }
+.dd-controles summary { cursor: pointer; padding: 12px 20px; font-weight: 700; color: var(--navy); font-size: 14px; }
+.dd-ctrls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0 20px 18px; }
+.dd-ctrl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-soft); border-radius: 6px; padding: 12px 14px; min-width: 0; margin: 0; }
+.dd-ctrl > div:first-child { min-width: 0; flex: 1 1 180px; }
+.dd-ctrl b { display: block; color: var(--navy); font-size: 14px; }
+.dd-ctrl span { display: block; font-size: 12.5px; color: var(--muted); }
+.dd-vaciar { display: flex; gap: 6px; align-items: center; }
+.dd-vaciar input { width: 96px; font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--text); }
+.dd-vaciar input:disabled, .dd-ctrl .btn:disabled { opacity: .5; cursor: not-allowed; }
+.dd-ctrl span.dd-res { flex-basis: 100%; font-weight: 700; font-size: 13px; }
+.dd-res.ok { color: #1b6b60; }
+.dd-res.ko { color: #9b1015; }
+
+/* Interruptor */
+.dd-switch { flex: none; width: 44px; height: 26px; border-radius: 999px; border: 0; padding: 3px; background: #c4ccd8; position: relative; transition: background .15s; }
+.dd-switch i { display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+.dd-switch.on { background: var(--navy); }
+.dd-switch.on i { transform: translateX(18px); }
+@media (prefers-reduced-motion: reduce) { .dd-switch, .dd-switch i { transition: none; } }
+
+@media (max-width: 1100px) { .dd-ctrls { grid-template-columns: 1fr; } }
+
+/* Móvil: secciones apiladas y una sola vista */
+@media (max-width: 900px) {
+  .dd-head { flex-direction: column; align-items: stretch; }
+  .dd-qr { align-self: center; }
+  .dd-qr-img { width: 220px; }
+  .dd-escenario { width: auto; margin-left: 0; transform: none; }
+  .dd-zona { height: auto; }
+  .dd-zona.v-barra .dd-marco, .dd-zona.v-manager .dd-marco { flex: none; }
+  .dd-caja { aspect-ratio: 1280 / 820; }
+  .dd-tablet .dd-caja { aspect-ratio: 1048 / 724; }
+}

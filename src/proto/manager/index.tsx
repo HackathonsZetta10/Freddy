@@ -2,7 +2,7 @@ import './manager.css'
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { IndicadorModo, ProtoChrome } from '../shared'
-import { fase, horaDe, setViaje, useProtoState } from '../store'
+import { fase, horaDe, setViaje, useProtoVisible } from '../store'
 import { Ico, usePausaCtl } from './util'
 import Vivo from './vivo'
 import Carta from './carta'
@@ -29,7 +29,7 @@ const NAV: { id: Sec; full: string; short: string; ico: Parameters<typeof Ico>[0
 const FASE_L = { antes: 'Antes de embarcar', embarque: 'Embarque', navegando: 'Navegando', llegando: 'Llegando', llegado: 'Llegado' }
 
 export default function ManagerApp() {
-  const s = useProtoState()
+  const s = useProtoVisible() // sin los pedidos ocultos por moderación (demo en vivo); también fuera de la analítica
   const [sec, setSec] = useState<Sec>('vivo')
   const ctl = usePausaCtl()
   const pausado = s.viaje.velocidad === 0

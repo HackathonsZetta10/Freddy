@@ -53,7 +53,7 @@ p { margin: 0 0 0.8em; }
 
 /* ---------- cabecera ---------- */
 .topbar { position: sticky; top: 0; z-index: 30; background: var(--navy); color: #fff; }
-.topbar-inner { max-width: 1200px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; height: 64px; }
+.topbar-inner { max-width: 1320px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; letter-spacing: .04em; white-space: nowrap; font-size: 18px; text-transform: uppercase; }
 .brand small { display: block; font-weight: 500; opacity: .7; font-size: 11px; letter-spacing: .02em; text-transform: none; }
 .brand-mark { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--yellow); display: grid; place-items: center; color: var(--yellow); }

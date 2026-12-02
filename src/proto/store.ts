@@ -10,8 +10,24 @@
  * Contrato para las vistas: leer con useProto(selector) y modificar SOLO con las acciones exportadas
  * (o con update() para casos propios).
  */
-import { useSyncExternalStore } from 'react'
-import { hayVivo, insertarPedido, payloadDe, pedidoDeFila, setEstado as setEstadoVivo, type FilaPedido, type MotivoInsercion } from './vivo'
+import { useMemo, useSyncExternalStore } from 'react'
+import {
+  alCambiarPedidosVivo,
+  alVaciar,
+  conectarVivo,
+  getPedidosVivo,
+  hayVivo,
+  insertarPedido,
+  ocultar as ocultarVivo,
+  payloadDe,
+  pedidoDeFila,
+  setEstado as setEstadoVivo,
+  ultimaCargaCompleta,
+  type FilaPedido,
+  type MotivoInsercion,
+  type PayloadPedido,
+  type ResultadoEscritura,
+} from './vivo'
 
 // ---------------------------------------------------------------- tipos
 export type CafeteriaId = 'proa' | 'popa' | 'oro'
@@ -58,7 +74,11 @@ export type Pedido = {
   tarifaJoven?: boolean // el billete es Tarifa Joven y se aplicó la ventaja propuesta
   descuentoJoven?: number // € descontados por la ventaja Tarifa Joven (ya restados de `total`)
   bot?: boolean
-  vivo?: boolean // pedido de la demo en vivo (Supabase): id = numero de la base de datos; su estado solo llega de Supabase (el reloj no lo avanza)
+  vivo?: boolean // pedido de la demo en vivo (Supabase): id = numero de la base de datos. Sin `remoto`, su estado solo llega de Supabase (el reloj no lo avanza)
+  remoto?: boolean // pedido en vivo que llegó de otro dispositivo y se integró en el panel (barra/manager): lo avanzan la barra y el reloj, y cada cambio se escribe en Supabase
+  oculto?: boolean // moderación (demo en vivo): no se muestra en ninguna vista de barra ni manager (tampoco cuenta en su analítica)
+  escritoEn?: number // ms reales de la última escritura de estado hacia Supabase (durante unos segundos, una recarga con el estado anterior no lo pisa)
+  integradoEn?: number // ms reales en que el panel integró el pedido remoto (para saber si una recarga completa posterior ya no lo trae)
   manual?: number // minuto simulado en que la barra lo movió a mano por última vez (el auto-avance le deja margen)
   t: Partial<Record<EstadoPedido | 'creado', number>> // marcas de tiempo (ms reales)
 }
@@ -682,9 +702,29 @@ function subscribe(f: () => void) {
   }
 }
 
+/** Como `update`, pero si `fn` devuelve el mismo estado no guarda, no difunde ni avisa (para sincronizaciones idempotentes). */
+function updateSiCambia(fn: (s: ProtoState) => ProtoState) {
+  const next = fn(state)
+  if (next === state) return
+  state = next
+  guardar()
+  canal?.postMessage({ type: 'state', state })
+  emit()
+}
+
 /** Hook con el estado completo (referencia estable). Deriva lo que necesites con useMemo. */
 export function useProtoState(): ProtoState {
   return useSyncExternalStore(subscribe, () => state, () => state)
+}
+
+/** Estado sin los pedidos ocultos por moderación (misma referencia si no hay ninguno). */
+export function sinOcultos(s: ProtoState): ProtoState {
+  return s.pedidos.some((p) => p.oculto) ? { ...s, pedidos: s.pedidos.filter((p) => !p.oculto) } : s
+}
+/** Hook para las vistas de barra y manager: el estado completo sin los pedidos ocultos (moderación de la demo en vivo). */
+export function useProtoVisible(): ProtoState {
+  const s = useProtoState()
+  return useMemo(() => sinOcultos(s), [s])
 }
 
 /**
@@ -1467,6 +1507,34 @@ function prepararPedido(input: EntradaPedido): Preparado {
 }
 
 /**
+ * Descuenta del inventario la venta de unas líneas (movimiento «venta» por escandallo; los productos sin escandallo,
+ * si los hubiera, descuentan su stock directamente). Función pura: devuelve el estado nuevo.
+ */
+function descontarVenta(st: ProtoState, lineas: LineaPedido[], ref: string, cons = consumo(st, lineas)): ProtoState {
+  const neg: Record<string, number> = {}
+  for (const [iid, q] of Object.entries(cons)) neg[iid] = -q
+  const conInv = aplicarMovimientos(st, neg, 'venta', ref)
+  return {
+    ...conInv,
+    productos: conInv.productos.map((p) => {
+      const l = lineas.find((x) => x.pid === p.id)
+      return l && !st.escandallos[p.id] ? { ...p, stock: p.stock - l.qty } : p
+    }),
+  }
+}
+/** Devuelve al inventario la venta de unas líneas (pedido cancelado). Función pura. */
+function devolverVenta(st: ProtoState, lineas: LineaPedido[], ref: string): ProtoState {
+  const conInv = aplicarMovimientos(st, consumo(st, lineas), 'cancelacion', ref)
+  return {
+    ...conInv,
+    productos: conInv.productos.map((p) => {
+      const l = lineas.find((x) => x.pid === p.id)
+      return l && !st.escandallos[p.id] ? { ...p, stock: p.stock + l.qty } : p
+    }),
+  }
+}
+
+/**
  * Confirma un borrador: descuenta inventario, canjea el bono y guarda el pedido (en una sola transacción `update`).
  *  - Local: incrementa `siguienteId`; sin conexión simulada queda en `pendientesOffline`.
  *  - Vivo (`vivo.numero`): id = numero de Supabase, `vivo: true`, no gasta `siguienteId` y nunca va a la cola offline.
@@ -1483,18 +1551,10 @@ function confirmarPedido(b: Borrador, vivo?: { numero: number }): { pedido: Pedi
       conflicto = true
       return st
     }
-    const neg: Record<string, number> = {}
-    for (const [iid, q] of Object.entries(cons)) neg[iid] = -q
     // el canje descuenta insumos igual que una venta normal (movimiento «venta», pagado con bono)
-    const conInv = aplicarMovimientos(st, neg, 'venta', bono ? `#${pedido.id} · bono ${bono.codigo}` : `#${pedido.id}`)
-    // productos sin escandallo (si los hubiera) mantienen el descuento directo
-    const productos = conInv.productos.map((p) => {
-      const l = input.lineas.find((x) => x.pid === p.id)
-      return l && !st.escandallos[p.id] ? { ...p, stock: p.stock - l.qty } : p
-    })
+    const conInv = descontarVenta(st, input.lineas, bono ? `#${pedido.id} · bono ${bono.codigo}` : `#${pedido.id}`, cons)
     return {
       ...conInv,
-      productos,
       siguienteId: vivo ? st.siguienteId : st.siguienteId + 1,
       pedidos: offline ? st.pedidos : [...st.pedidos, pedido],
       pendientesOffline: offline ? [...st.pendientesOffline, pedido] : st.pendientesOffline,
@@ -1560,11 +1620,33 @@ export function crearPedidoVivo(input: EntradaPedido): Promise<ResultadoPedido> 
   return p
 }
 
+/** Orden de los estados: uno que llega de Supabase y va «hacia delante» se aplica siempre. */
+const RANGO_ESTADO: Record<EstadoPedido, number> = { recibido: 0, preparando: 1, listo: 2, entregado: 3, cancelado: 4 }
+/** Margen durante el que una recarga con un estado anterior no pisa un cambio que este navegador acaba de escribir en Supabase. */
+const MARGEN_ESCRITURA_MS = 15000
+/** ¿Se acepta el estado que llega de Supabase? Sí si avanza, o si no hay una escritura propia reciente (entonces Supabase manda). */
+function aceptaEstadoRemoto(p: Pedido, estado: EstadoPedido, ahora: number) {
+  if (p.estado === estado) return false
+  if (RANGO_ESTADO[estado] > RANGO_ESTADO[p.estado]) return true
+  return !(p.escritoEn && ahora - p.escritoEn < MARGEN_ESCRITURA_MS)
+}
+
 /** Aplica al pedido local (por clientKey) el estado que llega de Supabase, si existe y ha cambiado (marca `t[estado]`). */
 export function aplicarEstadoVivo(clientKey: string, estado: EstadoPedido) {
+  const ahora = Date.now()
   const p = state.pedidos.find((x) => x.clientKey === clientKey)
-  if (!p || p.estado === estado) return
-  update((s) => ({ ...s, pedidos: s.pedidos.map((x) => (x.clientKey === clientKey && x.estado !== estado ? { ...x, estado, t: { ...x.t, [estado]: Date.now() } } : x)) }))
+  if (!p || !aceptaEstadoRemoto(p, estado, ahora)) return
+  update((s) => ({ ...s, pedidos: s.pedidos.map((x) => (x.clientKey === clientKey && aceptaEstadoRemoto(x, estado, ahora) ? { ...x, estado, t: { ...x.t, [estado]: ahora } } : x)) }))
+}
+
+/** Escribe en Supabase (sin esperar) el estado de un pedido en vivo; si falla, queda un aviso en la consola. */
+function escribirEstadoVivo(p: Pick<Pedido, 'id' | 'vivo'>, estado: EstadoPedido) {
+  if (!p.vivo || !hayVivo()) return
+  void setEstadoVivo(p.id, estado)
+    .then((r) => {
+      if (!r.ok) console.warn('[vivo] no se pudo guardar el estado en Supabase', p.id, estado, r.error)
+    })
+    .catch((e) => console.warn('[vivo] no se pudo guardar el estado en Supabase', p.id, estado, e))
 }
 
 /**
@@ -1575,6 +1657,159 @@ export function integrarPedidoVivo(fila: FilaPedido) {
   if (state.pedidos.some((x) => x.clientKey === fila.client_key)) return aplicarEstadoVivo(fila.client_key, fila.estado)
   const pedido = pedidoDeFila(fila)
   update((s) => (s.pedidos.some((x) => x.clientKey === fila.client_key) ? s : { ...s, pedidos: [...s.pedidos, pedido] }))
+}
+
+// ---------------------------------------------------------------- demo en vivo: integración en el panel (barra y manager)
+const CAFETERIAS_ID: CafeteriaId[] = ['proa', 'popa', 'oro']
+const PAGOS: Pedido['pago'][] = ['apple', 'google', 'tarjeta', 'bono', 'incluido']
+
+/** Hora (ms) de una marca ISO de Supabase, sin pasar de `ahora` (desfase de reloj); si no se puede leer, `ahora`. */
+function msDe(iso: string | undefined, ahora: number) {
+  const t = iso ? Date.parse(iso) : NaN
+  return Number.isFinite(t) ? Math.min(t, ahora) : ahora
+}
+
+/**
+ * Franja de recogida de un pedido remoto con el reloj del portátil: la del payload si sigue siendo válida (está en `franjas()`);
+ * si no (pasada o fuera de rango), la próxima libre de su cafetería; si están todas llenas, la última posible.
+ */
+function franjaPanel(s: ProtoState, caf: CafeteriaId, pedida: unknown): number {
+  const lista = franjas(s, caf, 999)
+  if (typeof pedida === 'number' && lista.some((f) => f.idx === pedida)) return pedida
+  const libre = lista.find((f) => !f.llena)
+  if (libre) return libre.idx
+  if (lista.length) return lista[lista.length - 1].idx
+  // pedidos ya cerrados: última franja del viaje (o la actual, si ya ha pasado)
+  const f = s.ajustes.franjaMin
+  const ultima = Math.ceil((s.viaje.duracionMin - s.ajustes.cierreAntesLlegada + f) / f) - 1
+  return Math.max(ultima, Math.ceil(s.viaje.minuto / f))
+}
+
+/** Pedido local a partir de una fila remota (null si no trae ninguna línea de un producto conocido). */
+function pedidoRemoto(s: ProtoState, fila: FilaPedido, ahora: number): Pedido | null {
+  const pay = (fila.payload ?? {}) as Partial<PayloadPedido>
+  const lineas: LineaPedido[] = (Array.isArray(pay.lineas) ? pay.lineas : [])
+    .filter((l) => l && s.productos.some((p) => p.id === l.pid) && Number(l.qty) > 0)
+    .map((l) => ({ pid: l.pid, qty: Math.max(1, Math.round(Number(l.qty))) }))
+  if (!lineas.length) return null
+  const cafeteria = CAFETERIAS_ID.includes(pay.cafeteria as CafeteriaId) ? (pay.cafeteria as CafeteriaId) : 'proa'
+  const creado = msDe(fila.creado_en, ahora)
+  const t: Pedido['t'] = { creado, recibido: creado }
+  if (fila.estado !== 'recibido') t[fila.estado] = msDe(fila.actualizado_en, ahora)
+  const id = Number(fila.numero)
+  return {
+    ...pay,
+    id,
+    clientKey: fila.client_key,
+    ticket: PREFIJO_VIVO + fila.alias,
+    nombre: fila.alias,
+    lineas,
+    total: typeof pay.total === 'number' && Number.isFinite(pay.total) ? pay.total : totalLineas(s, lineas),
+    cafeteria,
+    franja: franjaPanel(s, cafeteria, pay.franja),
+    estado: fila.estado,
+    prepedido: s.viaje.minuto < 0,
+    pago: PAGOS.includes(pay.pago as Pedido['pago']) ? (pay.pago as Pedido['pago']) : 'tarjeta',
+    vivo: true,
+    remoto: true,
+    integradoEn: ahora,
+    ...(fila.oculto ? { oculto: true } : {}),
+    t,
+  }
+}
+
+/**
+ * Integra una fila de Supabase en un estado (función pura; devuelve el mismo estado si no hay nada que cambiar). Idempotente por clientKey.
+ *  - Pedido nuevo: `vivo` + `remoto`, id = numero, nombre = alias, ticket `VIVO-<alias>`, franja recolocada con el reloj del portátil
+ *    y descuento de inventario como un pedido local (sin bonos y sin tocar `siguienteId`). Uno que llega ya cancelado no descuenta.
+ *  - Pedido existente: aplica `estado` (con su marca de tiempo) y `oculto`. Si un pedido remoto pasa a cancelado, devuelve el inventario.
+ */
+function integrarEnEstado(st: ProtoState, fila: FilaPedido, ahora: number): ProtoState {
+  if (!fila || !fila.client_key) return st
+  const i = st.pedidos.findIndex((p) => p.clientKey === fila.client_key)
+  if (i >= 0) {
+    const p = st.pedidos[i]
+    let q = p
+    if (fila.oculto && !p.oculto) q = { ...q, oculto: true }
+    if (aceptaEstadoRemoto(p, fila.estado, ahora)) q = { ...q, estado: fila.estado, t: { ...q.t, [fila.estado]: ahora } }
+    if (q === p) return st
+    const base = p.remoto && q.estado === 'cancelado' && p.estado !== 'cancelado' ? devolverVenta(st, p.lineas, `#${p.id} · en directo`) : st
+    return { ...base, pedidos: base.pedidos.map((x, k) => (k === i ? q : x)) }
+  }
+  const nuevo = pedidoRemoto(st, fila, ahora)
+  if (!nuevo) return st
+  const conInv = nuevo.estado === 'cancelado' ? st : descontarVenta(st, nuevo.lineas, `#${nuevo.id} · en directo`)
+  return { ...conInv, pedidos: [...conInv.pedidos, nuevo] }
+}
+
+/**
+ * Panel (barra y manager): integra en ProtoState un pedido en vivo de Supabase (ver `integrarEnEstado`). Idempotente por clientKey,
+ * también con varios iframes a la vez: la comprobación se hace dentro de la transacción y, si no cambia nada, no se difunde nada.
+ */
+export function integrarPedidoPanel(fila: FilaPedido) {
+  updateSiCambia((st) => integrarEnEstado(st, fila, Date.now()))
+}
+
+/**
+ * Sincroniza ProtoState con el store en vivo de este documento: integra todas sus filas y quita los pedidos remotos que una recarga
+ * completa posterior a su integración ya no trae (se vació la demo, quizá desde otro documento). Idempotente.
+ */
+export function sincronizarPanel() {
+  const filas = getPedidosVivo()
+  const carga = ultimaCargaCompleta()
+  updateSiCambia((st) => {
+    const ahora = Date.now()
+    let s = st
+    for (const f of filas) s = integrarEnEstado(s, f, ahora)
+    if (carga > 0) {
+      const claves = new Set(filas.map((f) => f.client_key))
+      const sobran = (p: Pedido) => !!p.remoto && !claves.has(p.clientKey) && (p.integradoEn ?? 0) < carga
+      if (s.pedidos.some(sobran)) s = { ...s, pedidos: s.pedidos.filter((p) => !sobran(p)) }
+    }
+    return s
+  })
+}
+
+/** Quita de ProtoState todos los pedidos en vivo (tras vaciar la demo). Se ejecuta sola con `alVaciar` de vivo.ts. */
+export function quitarPedidosVivo() {
+  updateSiCambia((st) => (st.pedidos.some((p) => p.vivo) ? { ...st, pedidos: st.pedidos.filter((p) => !p.vivo) } : st))
+}
+alVaciar(quitarPedidosVivo)
+
+/**
+ * Conecta el panel (barra, manager, demo) a la demo en vivo: `conectarVivo()` y sincronización de ProtoState cada vez que cambia
+ * el store en vivo o el propio ProtoState (así, tras un reinicio local, los pedidos en vivo se vuelven a integrar solos).
+ * Sin Supabase no hace nada. Devuelve la función de desconexión.
+ */
+export function conectarPanel(): () => void {
+  if (!hayVivo()) return () => {}
+  const desconectar = conectarVivo()
+  let pendiente = false
+  const programar = () => {
+    if (pendiente) return
+    pendiente = true
+    queueMicrotask(() => {
+      pendiente = false
+      sincronizarPanel()
+    })
+  }
+  const offVivo = alCambiarPedidosVivo(programar)
+  const offEstado = subscribe(programar)
+  programar()
+  return () => {
+    offVivo()
+    offEstado()
+    desconectar()
+  }
+}
+
+/** Moderación: oculta un pedido en local (por clientKey) y, si es en vivo, también en Supabase (`oculto = true`). */
+export async function ocultarPedido(clientKey: string): Promise<ResultadoEscritura> {
+  const p = state.pedidos.find((x) => x.clientKey === clientKey)
+  if (!p) return { ok: false, error: 'Pedido no encontrado' }
+  updateSiCambia((st) => (st.pedidos.some((x) => x.clientKey === clientKey && !x.oculto) ? { ...st, pedidos: st.pedidos.map((x) => (x.clientKey === clientKey ? { ...x, oculto: true } : x)) } : st))
+  if (!p.vivo) return { ok: true }
+  return ocultarVivo(p.id)
 }
 
 /** Clase Oro: solicitud de soporte prioritario (incidencia o cambio). Llega al responsable como alerta destacada. */
@@ -1588,24 +1823,43 @@ export function solicitarSoporteOro(billete: Pick<Billete, 'ticket' | 'nombre' |
 /**
  * Barra: pasa un pedido al siguiente estado. `desde` es el estado que la barra tenía en pantalla al pulsar: si el auto-avance
  * del reloj ya lo movió en ese instante, el toque no se aplica (así un solo toque nunca salta dos estados).
+ * Con `clientKey` se identifica sin ambigüedad (el numero de un pedido en vivo puede coincidir con el id de uno local).
+ * Un pedido en vivo escribe el nuevo estado en Supabase (sin esperar).
  */
-export function avanzarPedido(id: number, desde?: EstadoPedido) {
+export function avanzarPedido(id: number, desde?: EstadoPedido, clientKey?: string) {
   const orden: EstadoPedido[] = ['recibido', 'preparando', 'listo', 'entregado']
+  const cambios: Pedido[] = []
   update((s) => ({
     ...s,
     pedidos: s.pedidos.map((p) => {
-      if (p.id !== id) return p
+      if (clientKey ? p.clientKey !== clientKey : p.id !== id) return p
       if (desde && p.estado !== desde) return p
       const i = orden.indexOf(p.estado)
       if (i < 0 || i === orden.length - 1) return p
       const nuevo = orden[i + 1]
-      return { ...p, estado: nuevo, manual: s.viaje.minuto, t: { ...p.t, [nuevo]: Date.now() } }
+      const ahora = Date.now()
+      const q: Pedido = { ...p, estado: nuevo, manual: s.viaje.minuto, t: { ...p.t, [nuevo]: ahora }, ...(p.vivo ? { escritoEn: ahora } : {}) }
+      if (p.vivo) cambios.push(q)
+      return q
     }),
   }))
+  cambios.forEach((p) => escribirEstadoVivo(p, p.estado))
 }
 
-export function setEstadoPedido(id: number, estado: EstadoPedido) {
-  update((s) => ({ ...s, pedidos: s.pedidos.map((p) => (p.id === id ? { ...p, estado, manual: s.viaje.minuto, t: { ...p.t, [estado]: Date.now() } } : p)) }))
+/** Barra: fija el estado de un pedido (con `clientKey`, sin ambigüedad). Un pedido en vivo lo escribe en Supabase (sin esperar). */
+export function setEstadoPedido(id: number, estado: EstadoPedido, clientKey?: string) {
+  const cambios: Pedido[] = []
+  update((s) => ({
+    ...s,
+    pedidos: s.pedidos.map((p) => {
+      if (clientKey ? p.clientKey !== clientKey : p.id !== id) return p
+      const ahora = Date.now()
+      const q: Pedido = { ...p, estado, manual: s.viaje.minuto, t: { ...p.t, [estado]: ahora }, ...(p.vivo ? { escritoEn: ahora } : {}) }
+      if (p.vivo) cambios.push(q)
+      return q
+    }),
+  }))
+  cambios.forEach((p) => escribirEstadoVivo(p, estado))
 }
 
 // ---------------------------------------------------------------- auto-avance de los pedidos reales (reloj simulado)
@@ -1621,16 +1875,20 @@ export function estadoPorReloj(s: Pick<ProtoState, 'ajustes'>, p: Pick<Pedido, '
   if (minuto >= inicio - PREP_MIN) return 'preparando'
   return 'recibido'
 }
-/** Un paso de auto-avance (nunca retrocede ni salta). `entregado` solo lo marca la barra con el QR: un pedido listo se queda en listo. */
+/**
+ * Un paso de auto-avance (nunca retrocede ni salta). `entregado` solo lo marca la barra con el QR: un pedido listo se queda en listo.
+ * Los pedidos en vivo remotos (integrados en el panel) avanzan como uno local y se marcan `escritoEn` (el tick escribe el cambio en Supabase);
+ * los en vivo sin `remoto` (los del móvil del pasajero) se saltan: solo reflejan Supabase.
+ */
 function autoAvanzar(s: ProtoState, minuto: number, ahora: number): Pedido[] {
   return s.pedidos.map((p) => {
-    if (p.bot || p.vivo || (p.estado !== 'recibido' && p.estado !== 'preparando')) return p
+    if (p.bot || (p.vivo && !p.remoto) || (p.estado !== 'recibido' && p.estado !== 'preparando')) return p
     const objetivo = ORDEN_AUTO.indexOf(estadoPorReloj(s, p, minuto))
     const actual = ORDEN_AUTO.indexOf(p.estado)
     if (objetivo <= actual) return p
     if (p.manual !== undefined && minuto - p.manual < GRACIA_MANUAL_MIN) return p
     const nuevo = ORDEN_AUTO[actual + 1]
-    return { ...p, estado: nuevo, t: { ...p.t, [nuevo]: ahora } }
+    return { ...p, estado: nuevo, t: { ...p.t, [nuevo]: ahora }, ...(p.remoto ? { escritoEn: ahora } : {}) }
   })
 }
 
@@ -1757,7 +2015,7 @@ export function entregarPorQR(codigo: string): { ok: boolean; pedido?: Pedido; m
   if (!p) return { ok: false, motivo: 'QR no reconocido' }
   if (p.estado === 'entregado') return { ok: false, pedido: p, motivo: 'Ya entregado' }
   if (p.estado === 'cancelado') return { ok: false, pedido: p, motivo: 'Pedido cancelado' }
-  setEstadoPedido(p.id, 'entregado')
+  setEstadoPedido(p.id, 'entregado', p.clientKey)
   return { ok: true, pedido: { ...p, estado: 'entregado' } }
 }
 
@@ -1952,6 +2210,13 @@ function tick() {
   guardar()
   canal?.postMessage({ type: 'state', state })
   emit()
+
+  // pedidos en vivo remotos que el reloj ha movido: se escribe cada cambio en Supabase (solo la pestaña líder llega aquí: sin escrituras dobles)
+  for (const p of next.pedidos) {
+    if (!p.remoto) continue
+    const antes = s.pedidos.find((x) => x.clientKey === p.clientKey)
+    if (antes && antes.estado !== p.estado) escribirEstadoVivo(p, p.estado)
+  }
 
   // bot: pedidos de otros pasajeros (más intensos al zarpar, como en los datos reales de la mañana)
   if (s.ajustes.bot && s.ajustes.online && pedidosAbiertos(state)) {

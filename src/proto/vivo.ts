@@ -4,9 +4,12 @@
  * Todo lo demás (carta, inventario, bonos, reloj, bot) sigue siendo local en store.ts.
  *  - Si faltan las variables VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY, `cliente` es null y todo
  *    se degrada a modo local sin lanzar errores (las funciones devuelven `{ ok: false, ... }`).
- *  - Store propio de pedidos en vivo (`usePedidosVivo`) para la pantalla Demo Day: no forma parte de ProtoState,
- *    así que los reinicios locales (resetDemo, nueva travesía) no lo tocan.
- *  - Para el móvil del pasajero, `suscribirMisPedidos(alias, cb)` avisa de sus propios pedidos (carga inicial + tiempo real).
+ *  - Store propio de pedidos en vivo (`usePedidosVivo` / `getPedidosVivo`): no forma parte de ProtoState, así que los reinicios
+ *    locales (resetDemo, nueva travesía) no lo tocan. La barra y el manager lo integran en ProtoState con `conectarPanel()` de store.ts.
+ *  - Tiempo real robusto: además del canal realtime, recarga completa cada 5 s, al recuperar el foco o la visibilidad y al volver `online`.
+ *  - Vaciado (`reiniciarDemo`): avisa a los oyentes de `alVaciar(cb)` de este documento y, por BroadcastChannel, a los de los demás
+ *    documentos del mismo navegador (iframes de barra y manager); store.ts se registra ahí para quitar de ProtoState los pedidos en vivo.
+ *  - Para el móvil del pasajero, `suscribirMisPedidos(alias, cb)` avisa de sus propios pedidos (carga inicial + tiempo real + recarga cada 6 s).
  *
  * Dependencias: este módulo solo importa TIPOS de store.ts (store.ts sí importa funciones de aquí), para evitar el ciclo en ejecución.
  */
@@ -41,6 +44,12 @@ function setConexion(c: Conexion) {
   conexion = c
   subsConexion.forEach((f) => f())
 }
+/** Momento (ms locales) de la última carga que fue bien (del panel o del pasajero). */
+let ultimaCargaOk = 0
+/** Un error del canal realtime solo marca 'sin-conexion' si tampoco van bien las recargas periódicas. */
+function errorCanal() {
+  if (Date.now() - ultimaCargaOk > 12000) setConexion('sin-conexion')
+}
 export const getConexion = () => conexion
 /** 'local' sin cliente · 'sin-conexion' si falla la carga, el canal o una escritura · 'vivo' en otro caso. */
 export function useConexion(): Conexion {
@@ -73,7 +82,8 @@ export type FilaPedido = {
 
 /** Pedido local → payload para Supabase (quita lo que ya va en columnas propias). */
 export function payloadDe(p: Pedido): PayloadPedido {
-  const { id, clientKey, nombre, estado, vivo, manual, bot, ...resto } = p
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id, clientKey, nombre, estado, vivo, manual, bot, remoto, oculto, escritoEn, integradoEn, ...resto } = p
   return resto
 }
 
@@ -199,13 +209,31 @@ export async function insertarPedido(input: { clientKey: string; alias: string; 
   return { ok: false, motivo: 'red' }
 }
 
-// ---------------------------------------------------------------- store de pedidos en vivo (pantalla Demo Day)
+// ---------------------------------------------------------------- store de pedidos en vivo (barra, manager y página Demo Day)
 let filas: FilaPedido[] = []
 const subsFilas = new Set<() => void>()
+const mismaFila = (a: FilaPedido, b: FilaPedido) =>
+  a.numero === b.numero && a.client_key === b.client_key && a.estado === b.estado && a.oculto === b.oculto && a.actualizado_en === b.actualizado_en
 function ponerFilas(nuevas: FilaPedido[]) {
+  if (nuevas.length === filas.length && nuevas.every((f, i) => mismaFila(f, filas[i]))) return // recarga sin cambios: no se avisa
   filas = nuevas
   subsFilas.forEach((f) => f())
 }
+/** Se suscribe (fuera de React) a los cambios del store en vivo. Devuelve la función para darse de baja. */
+export function alCambiarPedidosVivo(cb: () => void): () => void {
+  subsFilas.add(cb)
+  return () => {
+    subsFilas.delete(cb)
+  }
+}
+let ultimaCarga = 0
+/**
+ * Momento (ms locales) en que EMPEZÓ la última recarga completa que fue bien en este documento (0 si aún no hubo ninguna).
+ * Un pedido que no está en el store en vivo y se integró antes de ese momento ya no existe en Supabase (p. ej. tras vaciar la demo).
+ */
+export const ultimaCargaCompleta = () => ultimaCarga
+/** numero → ms locales en que llegó por tiempo real (para no perderlo si llega mientras hay una recarga en curso). */
+const recibidas = new Map<number, number>()
 export const getPedidosVivo = () => filas
 /** Todas las filas de `pedidos` (también las ocultas: filtra `!oculto` al proyectar), ordenadas por numero. */
 export function usePedidosVivo(): FilaPedido[] {
@@ -230,37 +258,63 @@ function integrar(lista: FilaPedido[], f: FilaPedido): FilaPedido[] {
   return lista.map((x, k) => (k === i ? fila : x))
 }
 
-/** Carga inicial (o recarga) de todos los pedidos. Conserva los que llegaron por tiempo real mientras se cargaba. */
-async function cargarTodo() {
-  if (!cliente) return
-  const desde = new Date().toISOString()
-  try {
-    const { data, error } = await cliente.from('pedidos').select('*').order('numero', { ascending: true })
-    if (error) throw error
-    const cargadas = ((data ?? []) as FilaPedido[]).map(normalizarFila)
-    const nums = new Set(cargadas.map((f) => f.numero))
-    let lista = cargadas
-    for (const f of filas) {
-      const local = cargadas.find((x) => x.numero === f.numero)
-      if (local) lista = integrar(lista, f) // la más reciente gana
-      else if (!nums.has(f.numero) && f.creado_en >= desde) lista = integrar(lista, f)
+let cargando: Promise<void> | null = null
+/** ms locales del último vaciado conocido (para descartar una recarga que empezó antes). */
+let ultimoVaciado = 0
+/**
+ * Carga inicial (o recarga) de todos los pedidos. Conserva los que llegaron por tiempo real mientras se cargaba
+ * (por la hora local de llegada, no por `creado_en`, para no depender del desfase de reloj con el servidor).
+ * Lo que no viene en la carga y no acaba de llegar por tiempo real se descarta (p. ej. tras vaciar la demo desde otro documento o dispositivo).
+ * Si ya hay una recarga en curso, devuelve esa.
+ */
+function cargarTodo(): Promise<void> {
+  if (!cliente) return Promise.resolve()
+  if (cargando) return cargando
+  const sb = cliente
+  cargando = (async () => {
+    const inicio = Date.now()
+    try {
+      const { data, error } = await sb.from('pedidos').select('*').order('numero', { ascending: true })
+      if (error) throw error
+      if (inicio <= ultimoVaciado) return // la demo se vació mientras se cargaba: esta respuesta puede traer pedidos ya borrados
+      const cargadas = ((data ?? []) as FilaPedido[]).map(normalizarFila)
+      const nums = new Set(cargadas.map((f) => f.numero))
+      let lista = cargadas
+      for (const f of filas) {
+        if (nums.has(f.numero)) lista = integrar(lista, f) // la más reciente gana
+        else if ((recibidas.get(f.numero) ?? 0) >= inicio - 2000) lista = integrar(lista, f)
+      }
+      for (const [n, t] of recibidas) if (t < inicio - 60000) recibidas.delete(n)
+      ultimaCarga = inicio
+      ultimaCargaOk = Date.now()
+      ponerFilas(lista)
+      setConexion('vivo')
+    } catch (e) {
+      console.warn('[vivo] carga de pedidos', e)
+      setConexion('sin-conexion')
     }
-    ponerFilas(lista)
-    setConexion('vivo')
-  } catch (e) {
-    console.warn('[vivo] carga de pedidos', e)
-    setConexion('sin-conexion')
-  }
+  })().finally(() => {
+    cargando = null
+  })
+  return cargando
 }
 
 let refs = 0
 let canalVivo: RealtimeChannel | null = null
+let recargaVivo: number | null = null
+const RECARGA_PANEL_MS = 5000
+const RECARGA_PASAJERO_MS = 6000
+const recargarSiVisible = () => {
+  if (document.visibilityState === 'visible') void cargarTodo()
+}
+const recargarYa = () => void cargarTodo()
 
 /**
- * Conecta el store en vivo: carga inicial + canal realtime (INSERT y UPDATE de public.pedidos).
- * Idempotente con contador de referencias: cada llamada devuelve su función de desconexión
- * y el canal se cierra cuando se desconecta la última. Al (re)suscribirse el canal, vuelve a cargar.
- * Sin cliente no hace nada.
+ * Conecta el store en vivo: carga inicial + canal realtime (INSERT y UPDATE de public.pedidos) + recarga completa
+ * cada 5 s, al recuperar el foco o la visibilidad y al volver `online` (el canal a veces no entrega el primer evento).
+ * Idempotente con contador de referencias: cada llamada devuelve su función de desconexión; el canal, el intervalo
+ * y los listeners se quitan cuando se desconecta la última. Al (re)suscribirse el canal, vuelve a cargar.
+ * Sin cliente no hace nada (ni intervalos ni listeners).
  */
 export function conectarVivo(): () => void {
   if (!cliente) return () => {}
@@ -270,7 +324,10 @@ export function conectarVivo(): () => void {
     void cargarTodo()
     const alCambio = (p: { new: unknown }) => {
       const f = p.new as FilaPedido
-      if (f && f.numero !== undefined) ponerFilas(integrar(filas, f))
+      if (f && f.numero !== undefined) {
+        recibidas.set(Number(f.numero), Date.now())
+        ponerFilas(integrar(filas, f))
+      }
     }
     canalVivo = sb
       .channel('pedidos-vivo')
@@ -278,18 +335,28 @@ export function conectarVivo(): () => void {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pedidos' }, alCambio)
       .subscribe((estado) => {
         if (estado === 'SUBSCRIBED') void cargarTodo() // también al reconectar: recupera lo perdido
-        else if (estado === 'CHANNEL_ERROR' || estado === 'TIMED_OUT') setConexion('sin-conexion')
+        else if (estado === 'CHANNEL_ERROR' || estado === 'TIMED_OUT') errorCanal()
       })
+    recargaVivo = window.setInterval(recargarYa, RECARGA_PANEL_MS)
+    document.addEventListener('visibilitychange', recargarSiVisible)
+    window.addEventListener('focus', recargarYa)
+    window.addEventListener('online', recargarYa)
   }
   let hecho = false
   return () => {
     if (hecho) return
     hecho = true
     refs--
-    if (refs === 0 && canalVivo) {
+    if (refs > 0) return
+    if (canalVivo) {
       void sb.removeChannel(canalVivo)
       canalVivo = null
     }
+    if (recargaVivo !== null) window.clearInterval(recargaVivo)
+    recargaVivo = null
+    document.removeEventListener('visibilitychange', recargarSiVisible)
+    window.removeEventListener('focus', recargarYa)
+    window.removeEventListener('online', recargarYa)
   }
 }
 
@@ -308,6 +375,7 @@ export function suscribirMisPedidos(alias: string, cb: (fila: FilaPedido) => voi
       const { data, error } = await sb.from('pedidos').select('*').eq('alias', a).order('numero', { ascending: true })
       if (error) throw error
       if (activo) ((data ?? []) as FilaPedido[]).forEach((f) => cb(normalizarFila(f)))
+      ultimaCargaOk = Date.now()
       setConexion('vivo')
     } catch (e) {
       console.warn('[vivo] carga de mis pedidos', e)
@@ -325,11 +393,27 @@ export function suscribirMisPedidos(alias: string, cb: (fila: FilaPedido) => voi
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pedidos' }, alCambio)
     .subscribe((estado) => {
       if (estado === 'SUBSCRIBED') void cargar()
-      else if (estado === 'CHANNEL_ERROR' || estado === 'TIMED_OUT') setConexion('sin-conexion')
+      else if (estado === 'CHANNEL_ERROR' || estado === 'TIMED_OUT') errorCanal()
     })
   void cargar()
+  // recarga de respaldo: cada 6 s y al volver a la pestaña (el canal puede perder eventos)
+  let enCurso = false
+  const recargar = () => {
+    if (!activo || enCurso) return
+    enCurso = true
+    void cargar().finally(() => {
+      enCurso = false
+    })
+  }
+  const alVolver = () => {
+    if (document.visibilityState === 'visible') recargar()
+  }
+  const intervalo = window.setInterval(recargar, RECARGA_PASAJERO_MS)
+  document.addEventListener('visibilitychange', alVolver)
   return () => {
     activo = false
+    window.clearInterval(intervalo)
+    document.removeEventListener('visibilitychange', alVolver)
     void sb.removeChannel(canal)
   }
 }
@@ -370,16 +454,55 @@ export const setEstado = (numero: number, estado: EstadoPedido) => actualizarCol
 /** Oculta un pedido en vivo (moderación): `oculto = true`. Las vistas proyectadas deben filtrar los ocultos. */
 export const ocultar = (numero: number) => actualizarColumna(numero, { oculto: true })
 
+// ---------------------------------------------------------------- aviso de vaciado (también entre documentos del mismo navegador)
+const subsVaciado = new Set<() => void>()
+const canalVaciado: BroadcastChannel | null = cliente && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('fredonboard-vivo') : null
+function vaciadoLocal() {
+  ultimoVaciado = Date.now()
+  recibidas.clear()
+  ponerFilas([])
+  subsVaciado.forEach((f) => {
+    try {
+      f()
+    } catch (e) {
+      console.warn('[vivo] alVaciar', e)
+    }
+  })
+}
+canalVaciado?.addEventListener('message', (e) => {
+  if (e.data?.type === 'vaciado') vaciadoLocal()
+})
+/**
+ * Avisa cuando se vacía la demo con éxito (`reiniciarDemo`), tanto si se vació en este documento como en otro del mismo
+ * navegador (los iframes de barra y manager, otra pestaña). En otros dispositivos se nota en la siguiente recarga completa.
+ * store.ts ya se registra aquí para quitar de ProtoState los pedidos en vivo. Devuelve la función para darse de baja.
+ */
+export function alVaciar(cb: () => void): () => void {
+  subsVaciado.add(cb)
+  return () => {
+    subsVaciado.delete(cb)
+  }
+}
+
+/** Fallo de red (sin status, 0 o 5xx), frente a un error de la base de datos (4xx con mensaje). */
+const esFalloDeRed = (status: number | undefined) => !status || status >= 500
+
 /** Vacía la demo (RPC `reiniciar_demo`): borra pedidos y alias. Devuelve el resultado ya en palabras. */
 export async function reiniciarDemo(pin: string): Promise<{ ok: boolean; mensaje: string }> {
   if (!cliente) return { ok: false, mensaje: SIN_CONEXION }
   try {
-    const { data, error } = await cliente.rpc('reiniciar_demo', { pin })
-    if (error) throw error
+    const { data, error, status } = await cliente.rpc('reiniciar_demo', { pin })
+    if (error) {
+      console.warn('[vivo] reiniciarDemo', status, error)
+      if (!esFalloDeRed(status) && error.message) return { ok: false, mensaje: `Error de Supabase: ${error.message}` }
+      setConexion('sin-conexion')
+      return { ok: false, mensaje: SIN_CONEXION }
+    }
     const r = String(data ?? '')
     const m = /^ok:(\d+)$/.exec(r)
     if (m) {
-      ponerFilas([])
+      vaciadoLocal()
+      canalVaciado?.postMessage({ type: 'vaciado' })
       setConexion('vivo')
       const n = Number(m[1])
       return { ok: true, mensaje: `Demo vaciada: ${n} ${n === 1 ? 'pedido' : 'pedidos'}` }

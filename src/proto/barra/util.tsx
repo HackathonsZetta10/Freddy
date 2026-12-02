@@ -115,24 +115,27 @@ export function buscarPedido(s: ProtoState, codigo: string): Pedido | undefined 
   return m ? s.pedidos.find((x) => x.id === Number(m[1]) && x.clientKey === m[2]) : s.pedidos.find((x) => String(x.id) === c)
 }
 
-/** Hook: detecta pedidos nuevos (estado recibido) en la cafetería para destello, sonido y aviso accesible. */
+/**
+ * Hook: detecta pedidos nuevos (estado recibido) en la cafetería para destello, sonido y aviso accesible.
+ * `fresh` guarda clientKeys (el numero de un pedido en vivo puede coincidir con el id de uno local).
+ */
 export function usePedidosNuevos(pedidos: Pedido[], caf: CafeteriaId, silencio: boolean) {
-  const seen = useRef<{ caf: CafeteriaId; ids: Set<number> } | null>(null)
-  const [fresh, setFresh] = useState<Set<number>>(new Set())
+  const seen = useRef<{ caf: CafeteriaId; ids: Set<string> } | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
   const [anuncio, setAnuncio] = useState('')
   useEffect(() => {
     if (!seen.current || seen.current.caf !== caf) {
-      seen.current = { caf, ids: new Set(pedidos.map((p) => p.id)) }
+      seen.current = { caf, ids: new Set(pedidos.map((p) => p.clientKey)) }
       return
     }
     const ids = seen.current.ids
-    const nuevos = pedidos.filter((p) => !ids.has(p.id))
-    nuevos.forEach((p) => ids.add(p.id))
+    const nuevos = pedidos.filter((p) => !ids.has(p.clientKey))
+    nuevos.forEach((p) => ids.add(p.clientKey))
     if (!nuevos.length) return
-    const nIds = nuevos.map((p) => p.id)
+    const nIds = nuevos.map((p) => p.clientKey)
     setFresh((f) => new Set([...f, ...nIds]))
     window.setTimeout(() => setFresh((f) => new Set([...f].filter((x) => !nIds.includes(x)))), 2800)
-    setAnuncio(nuevos.length === 1 ? `Nuevo pedido número ${nuevos[0].id}, ${nuevos[0].nombre}` : `${nuevos.length} pedidos nuevos`)
+    setAnuncio(nuevos.length === 1 ? `Nuevo pedido número ${nuevos[0].id}, ${nuevos[0].nombre}${nuevos[0].vivo ? ', en directo' : ''}` : `${nuevos.length} pedidos nuevos`)
     if (!silencio) pitar()
   }, [pedidos, caf, silencio])
   return { fresh, anuncio }

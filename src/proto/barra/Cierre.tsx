@@ -91,7 +91,7 @@ export default function Cierre({ s, caf }: { s: ProtoState; caf: CafeteriaId }) 
           <ul>
             <AnimatePresence initial={false}>
               {d.sinRecoger.map((p) => (
-                <motion.li key={p.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30 }} className={p.bot ? '' : 'real'}>
+                <motion.li key={p.clientKey} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30 }} className={p.bot ? '' : 'real'}>
                   <b className="n">#{p.id}</b>
                   <span className="w">
                     {p.nombre} · {p.ticket}

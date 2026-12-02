@@ -178,7 +178,7 @@ export default function Escaner({ s, caf, onClose }: { s: ProtoState; caf: Cafet
             <ul className="br-listos">
               {listos.length === 0 && <li className="br-empty">No hay pedidos listos ahora mismo.</li>}
               {listos.map((p) => (
-                <li key={p.id}>
+                <li key={p.clientKey}>
                   <button onClick={() => procesar(qrDe(p))}>
                     <Ico n="qr" size={22} />
                     <span className="n">#{p.id}</span>
