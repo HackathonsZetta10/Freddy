@@ -42,4 +42,4 @@ export const EQUIPO: Miembro[] = [
   },
 ]
 
-export const REPO = 'https://github.com/ShiroZetta10/Freddy'
+export const REPO = 'https://github.com/NovaZetta10/Freddy'

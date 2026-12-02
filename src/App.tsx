@@ -254,6 +254,9 @@ function Cabecera() {
               />
             ))}
           </ul>
+          <NavLink to="/presentacion" className={({ isActive }) => `nav-btn nav-presentacion${isActive ? ' active' : ''}`}>
+            Presentación
+          </NavLink>
           <Buscador />
           <NavLink to="/demoday" className={({ isActive }) => `nav-proto${isActive ? ' active' : ''}`}>
             Demo Day
@@ -294,6 +297,9 @@ function Cabecera() {
             </ul>
           </section>
         ))}
+        <Link to="/presentacion" className="nav-movil-presentacion" onClick={() => setMovil(false)}>
+          Presentación
+        </Link>
         <Link to="/demoday" className={`nav-proto nav-movil-demo${pathname === '/demoday' ? ' active' : ''}`} onClick={() => setMovil(false)}>
           Demo Day
         </Link>

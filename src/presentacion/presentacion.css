@@ -121,16 +121,46 @@
 .pr-mkt figcaption { font-size: 18px; color: var(--muted); margin-top: 10px; }
 
 /* 12 · Piloto */
-.pr-semanas { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 36px; }
-.pr-semana { border-radius: 12px; padding: 16px 16px 18px; background: #fff; border: 2px solid var(--line); }
-.pr-semana .w { font-size: 18px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.pr-semana .t { font-size: 24px; font-weight: 800; color: var(--navy); margin-top: 4px; }
-.pr-semana.base { background: #e3ebf7; border-color: #c9d8ef; }
-.pr-semana.serv { background: var(--navy); border-color: var(--navy); }
-.pr-semana.serv .w { color: rgba(255,255,255,.7); }
-.pr-semana.serv .t { color: #fff; }
-.pr-semanas-ley { display: flex; gap: 26px; font-size: 20px; color: var(--muted); margin-top: 10px; }
-.pr-semanas-ley i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
+/* Calendario del piloto: meses del piloto lado a lado + leyenda. Fechas en calendarioPiloto.ts */
+.pr-cal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 400px; gap: 24px; margin-top: 16px; align-items: stretch; }
+.pr-cal-mes, .pr-cal-ley { background: #fff; border-radius: 16px; border-top: 8px solid var(--navy); box-shadow: 0 10px 36px rgba(7, 28, 69, .14); padding: 16px 20px 18px; min-width: 0; }
+.pr-cal-mes h3 { margin: 0 0 8px; font-size: 28px; font-weight: 800; color: var(--navy); text-transform: capitalize; line-height: 1.1; }
+.pr-cal-mes h3 span { color: var(--muted); font-weight: 700; }
+.pr-cal-rejilla { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 22px; grid-auto-rows: 44px; gap: 4px; }
+.pr-cal-rejilla .cab { height: 24px; font-size: 16px; font-weight: 800; letter-spacing: .1em; color: var(--muted); text-align: center; align-self: end; }
+.pr-cal-rejilla .cab.fin { opacity: .6; }
+.pr-cal-rejilla .dia { position: relative; border-radius: 8px; padding: 5px 8px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; color: var(--navy); }
+.pr-cal-rejilla .dia .n { font-size: 21px; font-weight: 800; line-height: 1; }
+.pr-cal-rejilla .dia.vacio { background: none; }
+.pr-cal-rejilla .dia.fuera { background: #f6f7f9; color: #a3abba; }
+.pr-cal-rejilla .dia.fin { opacity: .6; }
+.pr-cal-rejilla .dia.hito { opacity: 1; box-shadow: inset 0 0 0 4px var(--yellow); }
+.pr-cal-rejilla .dia .et { align-self: stretch; background: var(--yellow); color: var(--navy); border-radius: 4px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; text-align: center; line-height: 1.35; }
+
+/* Colores de fase (días del calendario y muestras de la leyenda) */
+.pr-cal .f-prep { background: #f1ebdc; color: var(--navy); }
+.pr-cal .f-base { background: #dfe7f4; color: var(--navy); }
+.pr-cal .f-despliegue { background: #9db2d6; color: var(--navy); }
+.pr-cal .f-ajuste { background: #5576ad; color: #fff; }
+.pr-cal .f-estable { background: var(--navy); color: #fff; }
+.pr-cal .f-decision { background: var(--pr-navy-oscuro); color: #fff; }
+
+.pr-cal-ley { border-top-color: var(--yellow); display: flex; flex-direction: column; gap: 3px; font-size: 16px; color: var(--text); }
+.pr-cal-ley .tit { font-size: 16px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.pr-cal-ley .tit.hitos { margin-top: 6px; }
+.pr-cal-ley .fase, .pr-cal-ley .hito { display: flex; align-items: center; gap: 12px; line-height: 1.25; }
+.pr-cal-ley .fase b, .pr-cal-ley .hito b { color: var(--navy); margin-right: 4px; }
+.pr-cal-ley i { flex: none; width: 18px; height: 18px; border-radius: 4px; }
+.pr-cal-ley .hito i { background: #fff; box-shadow: inset 0 0 0 4px var(--yellow); }
+.pr-cal-ley .nota { margin-top: auto; font-size: 13px; color: var(--muted); }
+.pr-cal-kpis { margin-top: 14px; gap: 18px; }
+.pr-cal-kpis .pr-tarjeta { padding: 14px 20px 16px; border-top-width: 6px; }
+.pr-cal-kpis .pr-tarjeta .sub { font-size: 15px; margin-bottom: 4px; }
+.pr-cal-kpis .pr-tarjeta h3 { font-size: 22px; margin-bottom: 6px; }
+.pr-cal-kpis .pr-tarjeta p { font-size: 17px; line-height: 1.35; }
+.pr-slide .pr-decision { margin-top: 12px; font-size: 19px; gap: 12px; flex-wrap: nowrap; }
+.pr-slide .pr-decision .op { padding: 7px 16px; white-space: nowrap; }
+.pr-cal-pie { padding-top: 6px; font-size: 16px; line-height: 1.35; }
 .pr-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; margin-top: 28px; }
 .pr-kpis .pr-tarjeta { padding: 24px 24px 22px; border-top-width: 8px; }
 .pr-kpis .pr-tarjeta .sub { font-size: 17px; margin-bottom: 6px; }
@@ -215,3 +245,13 @@
 @media (prefers-reduced-motion: reduce) {
   .pr-ayuda { transition: none; }
 }
+
+/* Hilo del reto (3), línea honesta (6), equipo (11) */
+.pr-reto { display: flex; align-items: center; gap: 24px; margin-top: 30px; }
+.pr-reto q { font-size: 44px; font-weight: 800; line-height: 1.15; color: var(--navy); quotes: '«' '»'; }
+.pr-giro .pr-honesta { font-size: 28px; font-style: italic; margin: 32px 0 0; color: rgba(255,255,255,.75); }
+.pr-equipo .pr-tarjeta { padding: 26px 28px 24px; }
+.pr-equipo .pr-tarjeta p.rol { font-weight: 700; color: var(--navy); margin-bottom: 8px; }
+.pr-cta .pr-lead b { color: var(--yellow); }
+.pr-talento { margin: 18px 0 0; font-size: 34px; font-weight: 800; color: var(--navy); line-height: 1.15; }
+.pr-talento em { font-style: normal; box-shadow: inset 0 -0.22em 0 var(--yellow); }
