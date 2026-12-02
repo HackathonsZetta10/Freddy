@@ -249,6 +249,7 @@ export default function DemoDay() {
               <small>{soloVivo ? 'Bot pausado · sin pedidos simulados' : 'También se ven los pedidos simulados'}</small>
             </span>
           </label>
+          <a className="btn light sm" href="#/presentacion">Presentación</a>
           <button type="button" className="btn light sm" onClick={alternarPantallaCompleta}>
             {pantallaCompleta ? 'Salir de pantalla completa' : 'Pantalla completa'}
           </button>

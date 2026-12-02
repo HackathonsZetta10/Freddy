@@ -19,6 +19,8 @@ import AppPrototipo from './app/AppPrototipo'
 const ProtoShell = lazy(() => import('./proto/ProtoShell'))
 // Demo Day también va aparte: usa el store del prototipo y el cliente de Supabase
 const DemoDay = lazy(() => import('./pages/DemoDay'))
+// La presentación del Demo Day también va aparte, a pantalla completa
+const Presentacion = lazy(() => import('./presentacion/Presentacion'))
 import { NAV_GRUPOS, enRutas, type NavGrupo } from './data/navegacion'
 import Icon from './components/Icon'
 import Buscador, { IrASeccion } from './components/Buscador'
@@ -325,6 +327,22 @@ export default function App() {
           element={
             <Suspense fallback={<div style={{ padding: 40, fontFamily: 'Open Sans, sans-serif', color: '#0b3478' }}>Cargando FredOnBoard…</div>}>
               <ProtoShell />
+            </Suspense>
+          }
+        />
+      </Routes>
+    )
+  }
+
+  // La presentación se proyecta a pantalla completa, sin la cabecera ni el pie de la web
+  if (pathname === '/presentacion') {
+    return (
+      <Routes>
+        <Route
+          path="/presentacion"
+          element={
+            <Suspense fallback={<div style={{ padding: 40, fontFamily: 'Open Sans, sans-serif', color: '#0b3478' }}>Cargando presentación…</div>}>
+              <Presentacion />
             </Suspense>
           }
         />
