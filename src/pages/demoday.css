@@ -78,3 +78,9 @@
   .dd-caja { aspect-ratio: 1280 / 820; }
   .dd-tablet .dd-caja { aspect-ratio: 1048 / 724; }
 }
+
+/* interruptor «Solo pedidos en directo» en la barra de herramientas */
+.dd-solovivo { display: flex; align-items: center; gap: 10px; margin-left: auto; cursor: pointer; }
+.dd-solovivo span { display: flex; flex-direction: column; line-height: 1.2; }
+.dd-solovivo b { font-size: 13px; color: var(--navy); }
+.dd-solovivo small { font-size: 11.5px; color: var(--muted); }

@@ -718,13 +718,20 @@ export function useProtoState(): ProtoState {
 }
 
 /** Estado sin los pedidos ocultos por moderación (misma referencia si no hay ninguno). */
-export function sinOcultos(s: ProtoState): ProtoState {
-  return s.pedidos.some((p) => p.oculto) ? { ...s, pedidos: s.pedidos.filter((p) => !p.oculto) } : s
+export function sinOcultos(s: ProtoState, soloVivo = false): ProtoState {
+  const fuera = (p: Pedido) => !!p.oculto || (soloVivo && !p.vivo)
+  return s.pedidos.some(fuera) ? { ...s, pedidos: s.pedidos.filter((p) => !fuera(p)) } : s
 }
-/** Hook para las vistas de barra y manager: el estado completo sin los pedidos ocultos (moderación de la demo en vivo). */
+/** `?solovivo=1` en el hash (lo pone la página Demo Day en sus iframes): la vista muestra solo los pedidos en directo. */
+export const esSoloVivo = () => typeof window !== 'undefined' && /[?&]solovivo=1/.test(window.location.hash)
+/**
+ * Hook para las vistas de barra y manager: el estado completo sin los pedidos ocultos (moderación de la demo en vivo)
+ * y, con `?solovivo=1`, también sin los pedidos simulados (bot y pasajeros de demo): solo los del público en directo.
+ */
 export function useProtoVisible(): ProtoState {
   const s = useProtoState()
-  return useMemo(() => sinOcultos(s), [s])
+  const soloVivo = esSoloVivo()
+  return useMemo(() => sinOcultos(s, soloVivo), [s, soloVivo])
 }
 
 /**

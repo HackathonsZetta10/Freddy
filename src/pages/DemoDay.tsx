@@ -68,15 +68,16 @@ function Escalado({ titulo, src, ancho, alto }: { titulo: string; src: string; a
   )
 }
 
-function Pantalla({ id }: { id: keyof typeof PANTALLAS }) {
+function Pantalla({ id, soloVivo }: { id: keyof typeof PANTALLAS; soloVivo: boolean }) {
   const p = PANTALLAS[id]
+  const src = soloVivo ? `${p.src}&solovivo=1` : p.src
   return (
     <section className="dd-pantalla">
       <div className="dd-label">
         {p.titulo} <span>· {p.disp}</span>
       </div>
       <div className={`dd-marco ${p.marco}`}>
-        <Escalado titulo={p.titulo} src={p.src} ancho={p.ancho} alto={p.alto} />
+        <Escalado key={src} titulo={p.titulo} src={src} ancho={p.ancho} alto={p.alto} />
       </div>
     </section>
   )
@@ -135,6 +136,12 @@ export default function DemoDay() {
   const escenario = useRef<HTMLDivElement>(null)
   const [pantallaCompleta, setPantallaCompleta] = useState(false)
   const [confNueva, setConfNueva] = useState(false)
+  // Demo Day muestra por defecto SOLO los pedidos del público (en directo): sin simulados en barra ni manager, y el bot pausado
+  const [soloVivo, setSoloVivo] = useState(() => localStorage.getItem('dd-solovivo') !== '0')
+  useEffect(() => {
+    localStorage.setItem('dd-solovivo', soloVivo ? '1' : '0')
+    if (soloVivo) setAjustes({ bot: false })
+  }, [soloVivo])
 
   useEffect(() => {
     const f = () => setPantallaCompleta(document.fullscreenElement === escenario.current)
@@ -183,13 +190,22 @@ export default function DemoDay() {
               </button>
             ))}
           </div>
+          <label className="dd-solovivo">
+            <button type="button" role="switch" aria-checked={soloVivo} aria-label="Solo pedidos en directo" className={`dd-switch${soloVivo ? ' on' : ''}`} onClick={() => setSoloVivo(!soloVivo)}>
+              <i />
+            </button>
+            <span>
+              <b>Solo pedidos en directo</b>
+              <small>{soloVivo ? 'Bot pausado · sin pedidos simulados' : 'También se ven los pedidos simulados'}</small>
+            </span>
+          </label>
           <button type="button" className="btn light sm" onClick={alternarPantallaCompleta}>
             {pantallaCompleta ? 'Salir de pantalla completa' : 'Pantalla completa'}
           </button>
         </div>
         <div ref={escenario} className={`dd-zona v-${vistaReal}`}>
-          {vistaReal !== 'manager' && <Pantalla id="barra" />}
-          {vistaReal !== 'barra' && <Pantalla id="manager" />}
+          {vistaReal !== 'manager' && <Pantalla id="barra" soloVivo={soloVivo} />}
+          {vistaReal !== 'barra' && <Pantalla id="manager" soloVivo={soloVivo} />}
           {pantallaCompleta && (
             <button type="button" className="dd-salir" onClick={alternarPantallaCompleta}>
               Salir
