@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useConexion, reiniciarDemo, type Conexion } from '../proto/vivo'
-import { resetDemo, setAjustes, useProtoState } from '../proto/store'
+import { VELOCIDADES, etiquetaVelocidad, fase, horaDe, irAFase, resetDemo, setAjustes, setViaje, useProtoState, type Fase } from '../proto/store'
+import { FASES } from '../proto/shared'
 import './demoday.css'
 
 type Vista = 'ambas' | 'barra' | 'manager'
@@ -80,6 +81,55 @@ function Pantalla({ id, soloVivo }: { id: keyof typeof PANTALLAS; soloVivo: bool
         <Escalado key={src} titulo={p.titulo} src={src} ancho={p.ancho} alto={p.alto} />
       </div>
     </section>
+  )
+}
+
+/** Etiquetas de los saltos de fase en Demo Day (los ids salen de FASES del prototipo; «Llegado» no tiene botón). */
+const ETIQUETA_FASE: Partial<Record<Fase, string>> = {
+  antes: 'Antes de embarcar',
+  embarque: 'Embarque',
+  navegando: 'Travesía',
+  llegando: 'Atracando',
+}
+const SALTOS = FASES.filter((x) => ETIQUETA_FASE[x.id])
+
+/** Velocidad del reloj (incluida la pausa) y saltos de fase del viaje simulado; llegan a los iframes por el store compartido. */
+function Tiempo() {
+  const s = useProtoState()
+  const f = fase(s)
+  const nombreFase = ETIQUETA_FASE[f] ?? FASES.find((x) => x.id === f)?.l ?? f
+  return (
+    <div className="dd-ctrl dd-tiempo">
+      <div>
+        <b>Tiempo y fase del viaje</b>
+        <span>
+          {nombreFase} · {horaDe(s, s.viaje.minuto)}
+          {s.viaje.velocidad === 0 ? ' · reloj en pausa' : ''}
+        </span>
+      </div>
+      <div className="dd-tiempo-grupos">
+        <div className="dd-tiempo-grupo">
+          <small>Velocidad</small>
+          <div className="tabs" role="group" aria-label="Velocidad del reloj">
+            {VELOCIDADES.map((v) => (
+              <button key={v} type="button" aria-pressed={s.viaje.velocidad === v} className={s.viaje.velocidad === v ? 'on' : ''} onClick={() => setViaje({ velocidad: v })}>
+                {etiquetaVelocidad(v)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="dd-tiempo-grupo">
+          <small>Saltar a</small>
+          <div className="tabs" role="group" aria-label="Fase del viaje">
+            {SALTOS.map((x) => (
+              <button key={x.id} type="button" aria-pressed={f === x.id} className={f === x.id ? 'on' : ''} onClick={() => irAFase(x.id)}>
+                {ETIQUETA_FASE[x.id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -217,6 +267,7 @@ export default function DemoDay() {
       <details className="card flat dd-controles">
         <summary>Controles de la demo</summary>
         <div className="dd-ctrls">
+          <Tiempo />
           <div className="dd-ctrl">
             <div>
               <b>Otros pasajeros pidiendo (bot)</b>

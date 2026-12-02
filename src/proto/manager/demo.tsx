@@ -16,7 +16,7 @@ export default function Demo({ s }: { s: ProtoState }) {
   return (
     <div className="mg-sec">
       <div className="mg-grid2 even">
-        <Card title="Escenario de demo" sub="Controles para presentar ante el jurado; actúan sobre las tres vistas a la vez">
+        <Card title="Escenario de demo" sub="Controles para presentar la demo; actúan sobre las tres vistas a la vez">
           <p className="mg-lbl">Fase del viaje</p>
           <div className="mg-fases" role="group" aria-label="Fase del viaje">
             {FASES.map((x) => (

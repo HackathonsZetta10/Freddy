@@ -1,4 +1,4 @@
-// Entregable 05 · Prototipo: lanzador de FredOnBoard (pasajero, barra, manager y demo en vivo).
+// Producto · Prototipo: lanzador de FredOnBoard (pasajero, barra, manager y demo en vivo).
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import Icon from '../components/Icon'
@@ -33,7 +33,7 @@ export default function AppPrototipo() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Entregable 05 · Prototipo</div>
+        <div className="eyebrow">Producto · Prototipo</div>
         <h1>FredOnBoard, funcionando</h1>
         <p>
           Prototipo navegable de los tres perfiles, dentro de On Board Club. Comparten el mismo estado en tiempo real: lo que pide el pasajero aparece en la barra y en el panel del
@@ -55,7 +55,7 @@ export default function AppPrototipo() {
         </div>
       </div>
 
-      <div className="grid g3">
+      <div className="grid g3" id="perfiles">
         {PERFILES.map((p) => (
           <Link key={p.ruta} to={p.ruta} className="card hub-card">
             <div className="hub-top">
@@ -71,7 +71,7 @@ export default function AppPrototipo() {
         ))}
       </div>
 
-      <div className="grid g2 section">
+      <div className="grid g2 section" id="pruebalo">
         <div className="card" style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ background: '#fff', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }}>
             <QRCodeSVG value={urlPasajero} size={132} fgColor="#0b3478" />
@@ -88,7 +88,7 @@ export default function AppPrototipo() {
           </div>
         </div>
         <div className="card">
-          <h3>Guion de demo para el jurado</h3>
+          <h3>Guion de demo</h3>
           <ol className="small" style={{ paddingLeft: 18, margin: '6px 0 0' }}>
             <li>Pulsa «Empezar una travesía nueva»: la demo arranca en el puerto, antes de embarcar.</li>
             <li>Como pasajero, entra con FO7K2Q y pre-pide un desayuno con producto canario (filtro «Canario»). Mira cómo aparece en la barra y en el manager.</li>

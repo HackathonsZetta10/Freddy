@@ -176,7 +176,7 @@ export default function Stack() {
       </div>
       <ValidadoDataX que="Este stack técnico" />
 
-      <section className="section">
+      <section className="section" id="arquitectura">
         <div className="section-title">
           <h2>Arquitectura</h2>
           <p>
@@ -298,7 +298,7 @@ export default function Stack() {
         </p>
       </section>
 
-      <section className="section">
+      <section className="section" id="capas">
         <div className="section-title">
           <h2>Capas: prototipo hoy y producción</h2>
           <p>Qué hay ya construido en el prototipo y qué proponemos para producción.</p>

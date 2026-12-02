@@ -423,7 +423,7 @@ export default function Roadmap() {
         </p>
       </header>
 
-      <section className="section">
+      <section className="section" id="ideas-por-horizonte">
         <div className="section-title">
           <h2>Ideas por horizonte</h2>
           <p>Filtra por horizonte y abre una tarjeta para ver cómo funcionaría, qué necesita y cómo se mediría.</p>

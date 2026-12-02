@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import { AnimatePresence, motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
-import { Fase, irAFase, resetDemo, setOnline, setViaje, setAjustes, useProtoState, fase, horaDe } from './store'
+import { Fase, irAFase, resetDemo, setOnline, setViaje, setAjustes, useProtoState, fase, horaDe, VELOCIDADES, etiquetaVelocidad } from './store'
 import { useConexion } from './vivo'
 
 // ---------------------------------------------------------------- pantalla completa
@@ -144,7 +144,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 // ---------------------------------------------------------------- controles de demo (flotante)
-const FASES: { id: Fase; l: string }[] = [
+export const FASES: { id: Fase; l: string }[] = [
   { id: 'antes', l: 'Antes' },
   { id: 'embarque', l: 'Embarque' },
   { id: 'navegando', l: 'Navegando' },
@@ -180,9 +180,9 @@ export function DemoControls() {
             </div>
             <h4>Velocidad del viaje</h4>
             <div className="fob-seg">
-              {[0, 0.5, 2, 6].map((v) => (
+              {VELOCIDADES.map((v) => (
                 <button key={v} className={s.viaje.velocidad === v ? 'on' : ''} onClick={() => setViaje({ velocidad: v })}>
-                  {v === 0 ? 'Pausa' : `×${v} min/s`}
+                  {etiquetaVelocidad(v)}
                 </button>
               ))}
             </div>

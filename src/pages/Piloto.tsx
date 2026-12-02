@@ -242,7 +242,7 @@ export default function Piloto() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Entregable 06 · Piloto (PoC)</div>
+        <div className="eyebrow">Negocio · Piloto (PoC)</div>
         <h1>Cómo lo probaríamos en el barco</h1>
         <p>
           Seis semanas en el Bajamar Express, una cafetería y la franja de mañana, con el Bañaderos Express como control. Antes de empezar fijamos
@@ -253,7 +253,7 @@ export default function Piloto() {
       <ValidadoDataX que="Este plan de piloto" />
 
       {/* 2. Ficha */}
-      <section className="section" style={{ marginTop: 0 }}>
+      <section className="section" id="en-un-vistazo" style={{ marginTop: 0 }}>
         <div className="section-title">
           <h2>El piloto en un vistazo</h2>
         </div>
@@ -306,7 +306,7 @@ export default function Piloto() {
       </section>
 
       {/* 3. Hipótesis */}
-      <section className="section">
+      <section className="section" id="hipotesis">
         <div className="section-title">
           <h2>Las cuatro hipótesis y cómo se contrastan</h2>
           <p>
@@ -316,7 +316,7 @@ export default function Piloto() {
         </div>
         <div className="pi-hyp">
           {HIPOTESIS.map((h, i) => (
-            <article className="card" key={h.id}>
+            <article className="card" key={h.id} id={h.id.toLowerCase()}>
               <div className="pi-hyp-head">
                 <div className="pi-hyp-num">{h.id}</div>
                 <div>
@@ -374,7 +374,7 @@ export default function Piloto() {
       </section>
 
       {/* 4. Diseño experimental */}
-      <section className="section">
+      <section className="section" id="diseno-experimental">
         <div className="section-title">
           <h2>Diseño experimental</h2>
           <p>Siete pasos, de la preparación a la decisión. Las dos primeras semanas miden el barco tal como es hoy.</p>
@@ -389,7 +389,7 @@ export default function Piloto() {
           ))}
         </div>
         <div className="grid g2" style={{ marginTop: 16 }}>
-          <div className="card">
+          <div className="card" id="grupo-de-control">
             <h3>Grupo de control</h3>
             <p className="small">
               El Bañaderos Express es un buque gemelo en la misma ruta Santa Cruz – Agaete. Se mide igual que el Bajamar durante las seis semanas, pero
@@ -410,7 +410,7 @@ export default function Piloto() {
       </section>
 
       {/* 5. Panel simulado */}
-      <section className="section">
+      <section className="section" id="panel-kpis">
         <div className="section-title">
           <h2>Panel de KPIs del piloto</h2>
           <p>Así se vería la evolución semanal frente al control y la línea base. Elige un escenario y un indicador.</p>
@@ -481,7 +481,7 @@ export default function Piloto() {
       </section>
 
       {/* 6. Hilo canario */}
-      <section className="section">
+      <section className="section" id="kpis-canarios">
         <div className="section-title">
           <h2>KPIs canarios y de sostenibilidad</h2>
           <p>
@@ -514,7 +514,7 @@ export default function Piloto() {
       </section>
 
       {/* 7. Decisión y escalado */}
-      <section className="section">
+      <section className="section" id="criterios-de-decision">
         <div className="section-title">
           <h2>Criterios de decisión</h2>
           <p>Se aplican en la semana 6. Se decide con las cuatro hipótesis a la vez, no con un solo indicador.</p>
@@ -553,7 +553,7 @@ export default function Piloto() {
           Los criterios de parada pueden activarse en cualquier semana: el piloto se pausa y se revisa con Fred. Olsen antes de seguir.
         </p>
 
-        <div className="section-title" style={{ marginTop: 28 }}>
+        <div className="section-title" id="plan-de-escalado" style={{ marginTop: 28 }}>
           <h3 style={{ fontSize: 17 }}>Plan de escalado</h3>
           <p>Si el resultado es «escalar», el orden sigue la duración y el tipo de travesía, de la más parecida al piloto a la más distinta.</p>
         </div>
@@ -591,7 +591,7 @@ export default function Piloto() {
       </section>
 
       {/* 8. Supuestos */}
-      <section className="section">
+      <section className="section" id="supuestos">
         <div className="section-title">
           <h2>Supuestos a validar con Fred. Olsen</h2>
           <p>Antes de la semana 0 necesitamos confirmar estos puntos. Son supuestos nuestros, no datos.</p>
@@ -621,12 +621,12 @@ export default function Piloto() {
       </section>
 
       {/* 9. Navegación */}
-      <nav className="pi-end" aria-label="Navegación entre entregables">
+      <nav className="pi-end" aria-label="Navegación entre páginas">
         <Link className="btn ghost" to="/prototipo">
           ← Prototipo
         </Link>
         <Link className="btn ghost" to="/">
-          Todos los entregables
+          Volver al inicio
         </Link>
         <Link className="btn ghost" to="/stack">
           Stack técnico →

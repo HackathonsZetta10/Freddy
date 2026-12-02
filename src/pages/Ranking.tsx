@@ -106,7 +106,7 @@ export default function Ranking() {
       </div>
 
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.25fr)', alignItems: 'start' }}>
-        <div className="card">
+        <div className="card" id="pesos">
           <h3>Pesos por vertical</h3>
           {b.verticales.map((v) => {
             const c = b.mapaCriterios[v.id]
@@ -142,7 +142,7 @@ export default function Ranking() {
           </div>
         </div>
 
-        <div className="card">
+        <div className="card" id="ranking">
           <h3>Ranking ({ranking.length})</h3>
           <p className="tiny muted">Marca hasta 4 empresas para el radar ☐.</p>
           {ranking.map((r, i) => (
@@ -169,7 +169,7 @@ export default function Ranking() {
         </div>
       </div>
 
-      <div className="card section">
+      <div className="card section" id="radar">
         <h3>Radar comparativo</h3>
         <p className="small muted">
           {cmp.length ? 'Tu selección.' : key === 'A' ? 'Fred. Olsen frente a las dos navieras mejor puntuadas.' : 'Los 3 referentes mejor puntuados.'} Cambia la selección

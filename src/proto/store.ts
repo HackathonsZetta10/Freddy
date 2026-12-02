@@ -2100,10 +2100,18 @@ export function setOnline(online: boolean) {
     return { ...s, ajustes: { ...s.ajustes, online }, pedidos: [...s.pedidos, ...nuevos], pendientesOffline: [] }
   })
 }
+/** Estado de una travesía nueva que conserva el interruptor del bot (para no reactivarlo si se había apagado, p. ej. en Demo Day). */
+function travesiaNueva(prev: ProtoState): ProtoState {
+  const nuevo = estadoInicial()
+  return { ...nuevo, ajustes: { ...nuevo.ajustes, bot: prev.ajustes.bot } }
+}
 export function resetDemo() {
   finDesde = null
-  update(() => estadoInicial())
+  update((s) => travesiaNueva(s))
 }
+/** Velocidades del reloj de la demo (minutos simulados por segundo real; 0 = pausa). */
+export const VELOCIDADES = [0, 0.5, 2, 6] as const
+export const etiquetaVelocidad = (v: number) => (v === 0 ? 'Pausa' : `×${v} min/s`)
 /** Saltar a una fase del viaje (controles de demo). */
 export function irAFase(f: Fase) {
   const m: Record<Fase, number> = { antes: -25, embarque: -10, navegando: 12, llegando: 68, llegado: 82 }
@@ -2182,7 +2190,7 @@ function tick() {
     if (finDesde === null) finDesde = ahora
     else if (ahora - finDesde > FIN_ESPERA_MS) {
       finDesde = null
-      const nuevo = estadoInicial()
+      const nuevo = travesiaNueva(s)
       state = { ...nuevo, mensajes: [{ id: ahora, texto: 'Nueva travesía: la demo ha vuelto a empezar.', t: ahora, de: 'sistema' }, ...nuevo.mensajes] }
       guardar()
       canal?.postMessage({ type: 'state', state })

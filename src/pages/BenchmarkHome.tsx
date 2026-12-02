@@ -9,7 +9,7 @@ export default function BenchmarkHome() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Entregable 01 · Benchmark</div>
+        <div className="eyebrow">Evidencia · Benchmark</div>
         <h1>Pedir sin levantarse y recoger sin colas</h1>
         <p>
           {benchmarkA.empresas.length} navieras y {benchmarkB.empresas.length} referentes de Click &amp; Collect (trenes, aviones, cruceros, comida rápida,
@@ -52,7 +52,7 @@ export default function BenchmarkHome() {
         </div>
       </div>
 
-      <div className="grid g4 section">
+      <div className="grid g4 section" id="cifras-clave">
         <div className="card stat accent">
           <div className="label">Pasajeros que compran</div>
           <div className="value">≈ {pct(derivados.tasaCompra)}</div>
@@ -77,7 +77,7 @@ export default function BenchmarkHome() {
         </div>
       </div>
 
-      <section className="section">
+      <section className="section" id="punto-de-partida">
         <h2>El punto de partida: Bajamar Express</h2>
         <p className="lead">Datos oficiales de enero a abril de 2026 facilitados en el reto.</p>
         <div className="grid g4">
@@ -104,7 +104,7 @@ export default function BenchmarkHome() {
         </p>
       </section>
 
-      <section className="section">
+      <section className="section" id="preguntas-del-reto">
         <h2>Las 8 preguntas del reto, resueltas con evidencia</h2>
         <p className="lead">Cada cuestión abierta de Fred. Olsen, unida a lo que ya funciona fuera y a nuestra propuesta.</p>
         <div className="grid g4">
@@ -120,7 +120,7 @@ export default function BenchmarkHome() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="dos-benchmarks">
         <h2>Dos benchmarks complementarios</h2>
         <div className="grid g2">
           <Link to="/benchmark/A" className="card" style={{ textDecoration: 'none', color: 'inherit' }}>

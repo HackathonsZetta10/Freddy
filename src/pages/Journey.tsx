@@ -99,7 +99,7 @@ export default function Journey() {
   return (
     <>
       <div className="page-head" id="journey-top">
-        <div className="eyebrow">Entregable 04 · User journey</div>
+        <div className="eyebrow">Producto · User journey</div>
         <h1>Un viaje con FredOnBoard</h1>
         <p>
           FredOnBoard es el compañero de viaje digital de Fred. Olsen, dentro de On Board Club: acompaña antes, durante y después de la travesía, con el Click &amp; Collect como
@@ -110,7 +110,7 @@ export default function Journey() {
       <div className="jr-sticky">
         <div className="tabs jr-tabs" role="tablist">
           {PERFILES.map((p) => (
-            <button key={p.id} role="tab" aria-selected={p.id === perfilId} className={p.id === perfilId ? 'on' : ''} onClick={() => cambiarPerfil(p.id)}>
+            <button key={p.id} id={`perfil-${p.id}`} role="tab" aria-selected={p.id === perfilId} className={p.id === perfilId ? 'on' : ''} onClick={() => cambiarPerfil(p.id)}>
               {p.nombre}
             </button>
           ))}
@@ -134,6 +134,7 @@ export default function Journey() {
           {perfil.pasos.map((s, i) => (
             <article
               key={perfilId + i}
+              id={`${perfilId}-paso-${i + 1}`}
               data-i={i}
               ref={(el) => {
                 refs.current[i] = el
@@ -161,7 +162,7 @@ export default function Journey() {
               </div>
             </article>
           ))}
-          <div className="card callout navy">
+          <div className="card callout navy" id="mvp">
             <h3>MVP del piloto</h3>
             Sin cuenta para el pasajero (se identifica con su billete), Click &amp; Collect a bordo y pre-pedido antes de embarcar, con la tablet de barra y el
             panel de gestión. Valoración, Plus Points y ofertas quedan en la hoja de ruta. <Link to="/piloto">Ver el piloto</Link>.

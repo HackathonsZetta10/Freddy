@@ -150,7 +150,7 @@ export default function Comunicacion() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Entregable 03 · Plan de comunicación</div>
+        <div className="eyebrow">Lanzamiento · Plan de comunicación</div>
         <h1>Cómo dar a conocer FredOnBoard al pasajero</h1>
         <p>
           Un plan para explicar el servicio en pocos segundos, en el momento justo del viaje y sin ruido. FredOnBoard vive dentro de On Board Club: no
@@ -160,18 +160,18 @@ export default function Comunicacion() {
 
       <div className="co-tabs" role="tablist" aria-label="Secciones del plan de comunicación">
         {PESTANAS.map((p) => (
-          <button key={p.id} role="tab" aria-selected={tab === p.id} onClick={() => setTab(p.id)}>{p.t}</button>
+          <button key={p.id} id={`pestana-${p.id}`} role="tab" aria-selected={tab === p.id} onClick={() => setTab(p.id)}>{p.t}</button>
         ))}
       </div>
 
-      {tab === 'redes' && <section className="section co-sub"><h2 className="section-title">8. Análisis de las redes sociales de Fred. Olsen Express</h2><AnalisisRedes /></section>}
-      {tab === 'lanzamiento' && <section className="section co-sub"><h2 className="section-title">9. Plan de lanzamiento de FredOnBoard en redes</h2><PlanRedes /></section>}
-      {tab === 'canales' && <section className="section co-sub"><h2 className="section-title">10. Canales de la solución: WhatsApp, email, SMS y cartelería con QR</h2><CanalesSolucion /></section>}
-      {tab === 'personas' && <section className="section co-sub"><h2 className="section-title">11. Buyer personas</h2><Personas id={persona} onChange={setPersona} /></section>}
-      {tab === 'campana' && <section className="section co-sub"><h2 className="section-title">12. Campaña de lanzamiento: piezas finales</h2><Campana /></section>}
+      {tab === 'redes' && <section className="section co-sub" id="redes-sociales"><h2 className="section-title">8. Análisis de las redes sociales de Fred. Olsen Express</h2><AnalisisRedes /></section>}
+      {tab === 'lanzamiento' && <section className="section co-sub" id="lanzamiento-redes"><h2 className="section-title">9. Plan de lanzamiento de FredOnBoard en redes</h2><PlanRedes /></section>}
+      {tab === 'canales' && <section className="section co-sub" id="canales"><h2 className="section-title">10. Canales de la solución: WhatsApp, email, SMS y cartelería con QR</h2><CanalesSolucion /></section>}
+      {tab === 'personas' && <section className="section co-sub" id="buyer-personas"><h2 className="section-title">11. Buyer personas</h2><Personas id={persona} onChange={setPersona} /></section>}
+      {tab === 'campana' && <section className="section co-sub" id="campana"><h2 className="section-title">12. Campaña de lanzamiento: piezas finales</h2><Campana /></section>}
 
       {tab === 'base' && (<>
-      <section className="section">
+      <section className="section" id="objetivos">
         <h2 className="section-title">1. Objetivos y mensaje central</h2>
         <div className="callout navy">
           <div className="eyebrow">Mensaje central</div>
@@ -204,7 +204,7 @@ export default function Comunicacion() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="publicos">
         <h2 className="section-title">2. Públicos</h2>
         <div className="matrix-wrap" style={{ maxHeight: 'none' }}>
           <table className="co-table">
@@ -222,7 +222,7 @@ export default function Comunicacion() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="puntos-de-contacto">
         <h2 className="section-title">3. Puntos de contacto a lo largo del viaje</h2>
         <p className="lead">Elige una fase para ver qué canales entran en juego y ejemplos de las piezas.</p>
         <div className="toolbar">
@@ -279,7 +279,7 @@ export default function Comunicacion() {
         )}
       </section>
 
-      <section className="section">
+      <section className="section" id="calendario">
         <h2 className="section-title">4. Calendario de lanzamiento del piloto</h2>
         <div className="co-timeline">
           {CALENDARIO.map((c) => (
@@ -297,7 +297,7 @@ export default function Comunicacion() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="tripulacion">
         <h2 className="section-title">5. Comunicación interna y formación de la tripulación</h2>
         <div className="grid g2">
           <div className="card">
@@ -328,7 +328,7 @@ export default function Comunicacion() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="hilo-canario">
         <h2 className="section-title">6. El hilo canario, visible</h2>
         <div className="grid g2">
           {EJES_CANARIOS.map((e) => (
@@ -357,7 +357,7 @@ export default function Comunicacion() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="kpis">
         <h2 className="section-title">7. KPIs de comunicación</h2>
         <p className="lead">
           Punto de partida de Fred. Olsen: {FO_OFICIAL.sociosPlus.toLocaleString('es-ES')} socios Plus, {FO_OFICIAL.visitasWebMes.toLocaleString('es-ES')} visitas
@@ -381,9 +381,9 @@ export default function Comunicacion() {
       </section>
       </>)}
 
-      <nav className="co-nav" aria-label="Navegación entre entregables">
+      <nav className="co-nav" aria-label="Navegación entre páginas">
         <Link className="btn ghost" to="/implementacion">← Implementación</Link>
-        <Link className="btn light" to="/">Todos los entregables</Link>
+        <Link className="btn light" to="/">Volver al inicio</Link>
         <Link className="btn ghost" to="/journey">User journey →</Link>
       </nav>
     </>

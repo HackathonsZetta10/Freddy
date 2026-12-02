@@ -215,7 +215,7 @@ export default function Simulador() {
         </p>
       </div>
 
-      <div className="grid sim-cols">
+      <div className="grid sim-cols" id="impacto">
         <div className="card">
           <Range
             label="Nuevos compradores"
@@ -302,7 +302,7 @@ export default function Simulador() {
               <div className="sub">que dejan de pasar por la cola tradicional</div>
             </div>
           </div>
-          <div className="card">
+          <div className="card" id="de-cada-100">
             <h3>De cada 100 pasajeros</h3>
             <div className="people" aria-label={`${dotsBase} compran hoy, ${dotsNew} nuevos`}>
               {Array.from({ length: 100 }).map((_, i) => (
@@ -406,7 +406,7 @@ export default function Simulador() {
           </div>
 
           <div className="grid">
-            <div className="card">
+            <div className="card" id="comision-pasarela">
               <h3>Comisión de la pasarela de pago</h3>
               <div className="tabs" role="tablist" aria-label="Tarifa de la pasarela">
                 <button className={modoPasarela === 'stripe' ? 'on' : ''} onClick={() => setModoPasarela('stripe')}>
@@ -439,7 +439,7 @@ export default function Simulador() {
               </p>
             </div>
 
-            <div className="card">
+            <div className="card" id="impacto-wifi">
               <h3>Impacto en el wifi y la conectividad</h3>
               <div className="sim-fields">
                 <label>
@@ -473,7 +473,7 @@ export default function Simulador() {
           </div>
         </div>
 
-        <div className="card" style={{ marginTop: 16 }}>
+        <div className="card" id="resultado-neto" style={{ marginTop: 16 }}>
           <h3>Del impacto al resultado neto {anual ? '(anual)' : '(4 meses)'}</h3>
           <p className="tiny muted">
             El impacto es facturación. Para restar costes se aplica antes el margen bruto de la barra, que es un supuesto <Ref ids={['S5']} />.

@@ -89,7 +89,7 @@ export default function BenchmarkPage() {
         <p>{b.subtitulo}</p>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar" id="matriz">
         <input className="input" placeholder="Buscar empresa o práctica…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
         {hayTablero && (
           <div className="tabs">
@@ -268,7 +268,7 @@ export default function BenchmarkPage() {
         </div>
       )}
 
-      <section className="section">
+      <section className="section" id="insights">
         <h2>Insights accionables</h2>
         <p className="lead">Qué aprendemos y qué haremos en la solución.</p>
         <div className="grid g2">
@@ -285,7 +285,7 @@ export default function BenchmarkPage() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="tendencias">
         <h2>Tendencias</h2>
         <div className="grid g3">
           {b.tendencias.map((t, k) => (

@@ -18,7 +18,7 @@ export default function Datos() {
         </p>
       </div>
 
-      <div className="grid g3">
+      <div className="grid g3" id="conclusiones">
         <div className="card callout">
           <strong>La mañana es el pico.</strong> Concentra el {pct(share)} de la facturación ({eur(franjas[0].facturacion)}). Es la franja donde
           más colas se forman y la candidata ideal para el piloto.
@@ -34,7 +34,7 @@ export default function Datos() {
       </div>
 
       <div className="grid g2 section">
-        <div className="card">
+        <div className="card" id="evolucion-mensual">
           <h3>Evolución mensual</h3>
           <p className="small muted">Facturación (barras) y ticket medio (línea). Abril es el mejor mes del periodo.</p>
           <div style={{ height: 280 }}>
@@ -51,7 +51,7 @@ export default function Datos() {
             </ResponsiveContainer>
           </div>
         </div>
-        <div className="card">
+        <div className="card" id="facturacion-por-franja">
           <h3>Facturación por franja</h3>
           <p className="small muted">El mediodía tiene el ticket medio más alto (6,30 €). La «noche» acaba hacia las 21–22 h.</p>
           <div style={{ height: 280 }}>
@@ -72,7 +72,7 @@ export default function Datos() {
         </div>
       </div>
 
-      <div className="card section">
+      <div className="card section" id="franjas-mes-a-mes">
         <h3>Franjas mes a mes</h3>
         <p className="small muted">El patrón se repite todos los meses: el piloto puede planificarse con confianza sobre la franja de mañana.</p>
         <div style={{ height: 300 }}>
@@ -93,7 +93,7 @@ export default function Datos() {
       </div>
 
       <div className="grid g2 section">
-        <div className="card">
+        <div className="card" id="top-familias">
           <h3>Top 10 familias</h3>
           <div style={{ height: 360 }}>
             <ResponsiveContainer>
@@ -106,7 +106,7 @@ export default function Datos() {
             </ResponsiveContainer>
           </div>
         </div>
-        <div className="card">
+        <div className="card" id="top-productos">
           <h3>Top 10 productos</h3>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
             <thead>

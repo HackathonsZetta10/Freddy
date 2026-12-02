@@ -107,7 +107,7 @@ export const FAQ: Pregunta[] = [
   {
     id: 'mantenimiento',
     cat: 'Stack técnico',
-    q: '¿Quién mantiene esto cuando acabe el hackathon?',
+    q: '¿Quién mantiene esto después del piloto?',
     corto: 'Proponemos que lo desarrolle y mantenga el IT de Fred. Olsen o un proveedor elegido por la empresa; nosotros entregamos el código, la documentación y el traspaso.',
     a: [
       'El código está en un repositorio, documentado y con tecnologías estándar. Proponemos un traspaso formal al equipo que elija Fred. Olsen (IT interno o proveedor) y acompañamiento durante el piloto.',

@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ENTREGABLES, ESTADO_LABEL } from '../data/entregables'
+import { ENTREGABLES } from '../data/entregables'
+import { NAV_GRUPOS } from '../data/navegacion'
 import Icon from '../components/Icon'
 import { BARRERAS, EJES_CANARIOS } from '../data/canarias'
 import { EQUIPO, REPO } from '../data/equipo'
-
-const tagClass = { listo: 'green', borrador: 'yellow', 'en-preparacion': '' } as const
 
 export default function Hub() {
   return (
@@ -19,7 +18,7 @@ export default function Hub() {
             <span className="band-x">×</span>
             <img className="band-logo-tc" src="logos/talento-canario-blanco.png" alt="Talento Canario" />
           </div>
-          <div className="eyebrow light">Zetta10 · Hackathon Talento Canario · Equipo Shiro</div>
+          <div className="eyebrow light">Click &amp; Collect a bordo · Fred. Olsen Express · Equipo Shiro</div>
           <h1>FredOnBoard</h1>
           <p>
             El compañero de viaje digital de Fred. Olsen Express, dentro de On Board Club. Acompaña al pasajero antes, durante y después de la travesía,
@@ -39,24 +38,32 @@ export default function Hub() {
         </section>
 
         <div className="section-title">
-          <h2>Entregables</h2>
-          <p>Elige un entregable para ver su contenido.</p>
+          <h2>Explora FredOnBoard</h2>
+          <p>El producto, la evidencia que lo respalda, el negocio y el lanzamiento.</p>
         </div>
 
-        <div className="hub-grid">
-          {ENTREGABLES.map((e) => (
-            <Link key={e.id} to={e.ruta} className="card hub-card">
-              <div className="hub-top">
-                <span className="hub-ico">
-                  <Icon name={e.icono} />
-                </span>
-                <span className={`tag ${tagClass[e.estado]}`}>{ESTADO_LABEL[e.estado]}</span>
-              </div>
-              <div className="hub-num">{e.num}</div>
-              <h3>{e.titulo}</h3>
-              <p className="small muted">{e.resumen}</p>
-              <span className="hub-go">Ver entregable</span>
-            </Link>
+        <div className="hub-grupos">
+          {NAV_GRUPOS.map((g) => (
+            <section key={g.id} className="hub-grupo" aria-labelledby={`hub-grupo-${g.id}`}>
+              <h3 id={`hub-grupo-${g.id}`} className="hub-grupo-t">
+                {g.titulo}
+              </h3>
+              <p className="small muted hub-grupo-d">{g.resumen}</p>
+              {g.entregables
+                .flatMap((id) => ENTREGABLES.filter((e) => e.id === id))
+                .map((e) => (
+                  <Link key={e.id} to={e.ruta} className="card hub-card">
+                    <div className="hub-top">
+                      <span className="hub-ico">
+                        <Icon name={e.icono} />
+                      </span>
+                    </div>
+                    <h4>{e.titulo}</h4>
+                    <p className="small muted">{e.resumen}</p>
+                    <span className="hub-go">Explorar</span>
+                  </Link>
+                ))}
+            </section>
           ))}
         </div>
         <div className="section">

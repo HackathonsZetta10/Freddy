@@ -256,7 +256,7 @@ function ModeloNegocio({ implantacion, plataforma, fr }: { implantacion: number;
   const escActual = ESCENARIOS.find((e) => e.id === esc)
 
   return (
-    <div className="im-sim">
+    <div className="im-sim" id="escenarios">
       <div className="card im-sim-controls">
         <div className="eyebrow">Escenario</div>
         <div className="im-esc" role="group" aria-label="Escenarios prefijados">
@@ -452,7 +452,7 @@ function ModeloNegocio({ implantacion, plataforma, fr }: { implantacion: number;
           </div>
         </div>
 
-        <div className="card">
+        <div className="card" id="extrapolacion-flota">
           <div className="eyebrow">Extrapolación prudente a la flota · supuesto</div>
           <div className="grid g2" style={{ marginTop: 8 }}>
             <div>
@@ -771,7 +771,7 @@ function DesgloseCostes(p: {
       </div>
 
       <div className="card" style={{ marginTop: 16 }}>
-        <h3>De dónde salen las tarifas de las personas</h3>
+        <h3 id="tarifas">De dónde salen las tarifas de las personas</h3>
         <p className="small muted" style={{ marginBottom: 8 }}>
           Tarifa por hora = salario bruto medio publicado × {num(TARIFA_SUPUESTOS.seguridadSocial, 2)} (cotización de la empresa, supuesto) ÷ {num(TARIFA_SUPUESTOS.horasAnio)} h productivas al año (supuesto) × {num(TARIFA_SUPUESTOS.gastosMargen, 1)} (gastos generales y margen de un equipo proveedor, supuesto). Son medias nacionales de un portal de empleo: orientativas, no un presupuesto. Las horas de cada rol son estimaciones del equipo.
         </p>
@@ -888,7 +888,7 @@ function Bloque({ n, area, titulo, desc, detalle, extra, vacio, children }: Bloq
 function Lienzo() {
   const mañana = franjas[0]
   return (
-    <section className="section im-canvas-wrap" aria-labelledby="im-canvas-title">
+    <section className="section im-canvas-wrap" id="en-un-vistazo" aria-labelledby="im-canvas-title">
       <div className="section-title">
         <h2 id="im-canvas-title">Plan de implementación en un vistazo</h2>
         <p>Seis bloques que resumen la propuesta. Cada uno enlaza con su detalle más abajo.</p>
@@ -1023,7 +1023,7 @@ export default function Implementacion() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Entregable 02 · Plan de implementación</div>
+        <div className="eyebrow">Negocio · Plan de implementación</div>
         <h1>Cómo implantar FredOnBoard a bordo</h1>
         <p>
           FredOnBoard se integra dentro de On Board Club, el ecosistema digital que Fred. Olsen ya ofrece a bordo. Este plan recoge los pasos, los recursos y las condiciones necesarias, y
@@ -1059,7 +1059,7 @@ export default function Implementacion() {
         </div>
         <div className="im-phases">
           {FASES.map((f) => (
-            <div key={f.num} id={f.num === 'Fase 0' ? 'fase-0' : undefined} className="card im-phase">
+            <div key={f.num} id={f.num.toLowerCase().replace(' ', '-')} className="card im-phase">
               <div className="im-phase-head">
                 <div className="im-phase-num">{f.num}</div>
                 <h3>{f.titulo}</h3>
@@ -1102,7 +1102,7 @@ export default function Implementacion() {
         </div>
         <div className="im-res">
           {RECURSOS.map((r) => (
-            <div key={r.titulo} className="card">
+            <div key={r.titulo} id={`recurso-${r.icono}`} className="card">
               <h3>
                 <span className="im-ico">
                   <Icon name={r.icono} size={18} />
@@ -1174,7 +1174,7 @@ export default function Implementacion() {
           <strong>Qué dice el modelo.</strong> Con un solo buque, el servicio se paga en cerca de un año en el escenario Base y tarda más de dos años en el Prudente: los costes de plataforma son casi fijos. El valor aparece al compartir la plataforma entre buques. Por eso el plan empieza pequeño y escala solo si el piloto lo confirma.
         </div>
 
-        <h3 style={{ marginTop: 28 }}>Qué es dato real y qué es supuesto</h3>
+        <h3 id="dato-real-o-supuesto" style={{ marginTop: 28 }}>Qué es dato real y qué es supuesto</h3>
         <div className="im-table-wrap">
           <table className="im-table">
             <thead>
@@ -1296,7 +1296,7 @@ export default function Implementacion() {
               ← Anterior: Benchmark
             </Link>
             <Link className="btn ghost" to="/">
-              Todos los entregables
+              Volver al inicio
             </Link>
           </div>
           <div className="group">

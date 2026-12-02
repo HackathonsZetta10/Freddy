@@ -67,7 +67,7 @@ export default function Retos() {
         ))}
       </div>
 
-      <div className="card section callout navy">
+      <div className="card section callout navy" id="supuestos">
         <h3>Supuestos que hay que validar con Fred. Olsen</h3>
         <ul className="clean">
           <li>Ancho de banda y estabilidad reales del wifi/Starlink en la ruta, y si se puede instalar un servidor local a bordo.</li>

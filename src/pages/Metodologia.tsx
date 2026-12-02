@@ -35,7 +35,7 @@ export default function Metodologia() {
       </div>
 
       <div className="grid g2 section">
-        <div className="card">
+        <div className="card" id="rubrica">
           <h3>Rúbrica</h3>
           <ul className="clean">
             <li><strong>5</strong>: referente / best-in-class</li>
@@ -49,7 +49,7 @@ export default function Metodologia() {
             [I] marca inferencias del equipo. Las cifras publicadas por proveedores tecnológicos se señalan como tales, porque no tienen auditoría independiente.
           </p>
         </div>
-        <div className="card">
+        <div className="card" id="criterios-del-jurado">
           <h3>Criterios del jurado → verticales</h3>
           {(['A', 'B'] as const).map((k) => {
             const b = k === 'A' ? benchmarkA : benchmarkB
@@ -71,7 +71,7 @@ export default function Metodologia() {
         </div>
       </div>
 
-      <div className="card section">
+      <div className="card section" id="referencias-ponderadas">
         <h3>Referencias revisadas y ponderadas</h3>
         <p className="small muted">
           Retail (IKEA, Carrefour, Sephora, El Corte Inglés) y plataformas OMS (Cin7, SAP, KPS) entran en el benchmark B como referencias secundarias, con una
@@ -86,7 +86,7 @@ export default function Metodologia() {
         </ul>
       </div>
 
-      <div className="card section">
+      <div className="card section" id="limitaciones">
         <h3>Limitaciones</h3>
         <ul className="clean">
           <li>Muchas evidencias de estadios son de 2014–2019. Las de cruceros reflejan recortes posteriores por falta de personal.</li>
@@ -96,7 +96,7 @@ export default function Metodologia() {
         </ul>
       </div>
 
-      <details className="card section">
+      <details className="card section" id="fuentes">
         <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--navy)' }}>Fuentes ({fuentes.length})</summary>
         <ol style={{ marginTop: 12 }}>
           {fuentes.map((f) => (
