@@ -1,9 +1,12 @@
 // «Vídeo» animado de FredOnBoard para la presentación web (diapositiva 2), en pseudo-3D y con sonido.
 //
-// Guion: un móvil cae sobre una mesa vista en picado → un dedo hace scroll por el feed con
+// Guion: un móvil cae sobre una mesa vista en picado → un punto de contacto hace scroll por el feed con
 // inercia → frena en el anuncio de FredOnBoard (stories B7) → toque en «Pide ya» → la cámara
-// atraviesa la pantalla → el móvil flota sobre el mar con el Bajamar Express en parallax y
-// enseña los cuatro pasos → cierre con la marca.
+// atraviesa la pantalla → el móvil flota sobre el mar con el Bajamar Express en parallax (pide y
+// zarpa) → la cámara entra en el barco: salón de butacas con el pedido «En preparación» → vuelta al
+// mar con el aviso → la cafetería: pantalla de pedidos, QR, «✓ Entregado» y la bandeja → cierre.
+//
+// La barra espaciadora (o el botón ⏯) pausa y reanuda: se congelan el reloj y el AudioContext.
 //
 // Todo cuelga de un único reloj `t` (segundos, MotionValue) y de la línea de tiempo ESCENAS.
 // Los fotogramas clave están expresados como INI.<escena> + desfase, así que para ajustar
@@ -11,11 +14,14 @@
 // Los efectos de sonido están en SONIDOS, junto a las escenas, con los mismos tiempos.
 //
 // Solo se animan `transform` y `opacity` (más `visibility` para apagar capas que no se ven).
+// Los interiores (salón y cafetería) son escenas CSS 3D: planos con `preserve-3d` y una cámara con
+// `perspective`, igual que la mesa.
 // Lienzo interno fijo de 1920×1080 que se escala al contenedor (16:9).
 
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -38,7 +44,7 @@ import {
   type EasingFunction,
   type MotionValue,
 } from 'framer-motion'
-import { crearMotorSonido, leerSilencio, type Cue, type EstadoAudio, type SeccionMusica } from './sonido'
+import { crearMotorSonido, leerSilencio, type Cue, type EstadoAudio, type GuionSonido, type SeccionMusica } from './sonido'
 import './anuncio-movil.css'
 
 /* ═════════════════════════ Línea de tiempo ═════════════════════════ */
@@ -48,11 +54,11 @@ const ESCENAS = [
   { id: 'scroll', dur: 6.5 }, //   4,0 – 10,5  el dedo hace scroll con inercia por el feed
   { id: 'anuncio', dur: 5.5 }, // 10,5 – 16,0  frena en el anuncio; la cámara se acerca; stories
   { id: 'toque', dur: 3 }, //     16,0 – 19,0  toque en «Pide ya» y la cámara atraviesa la pantalla
-  { id: 'pide', dur: 5 }, //      19,0 – 24,0  sale al mar: pedido confirmado y pagado
-  { id: 'abordo', dur: 5 }, //    24,0 – 29,0  zarpa el barco: a bordo, sin levantarse
-  { id: 'aviso', dur: 5 }, //     29,0 – 34,0  notificación «Tu pedido está listo» + vibración
-  { id: 'recoge', dur: 5 }, //    34,0 – 39,0  QR escaneado: «✓ Entregado»
-  { id: 'cierre', dur: 5.5 }, //  39,0 – 44,5  el móvil gira y se aleja; marca y claim
+  { id: 'pide', dur: 4.5 }, //    19,0 – 23,5  sale al mar: pedido confirmado y pagado
+  { id: 'abordo', dur: 9 }, //    23,5 – 32,5  zarpa el barco (mar) y entramos al salón de butacas (26,1)
+  { id: 'aviso', dur: 4.5 }, //   32,5 – 37,0  vuelta al mar: «Tu pedido está listo» + vibración
+  { id: 'recoge', dur: 6.5 }, //  37,0 – 43,5  la cafetería: B-27 en pantalla, QR, «✓ Entregado», bandeja
+  { id: 'cierre', dur: 5.5 }, //  43,5 – 49,0  el móvil gira y se aleja; marca y claim
 ] as const
 
 type EscenaId = (typeof ESCENAS)[number]['id']
@@ -63,7 +69,7 @@ for (const e of ESCENAS) {
   INI[e.id] = acumulado
   acumulado += e.dur
 }
-const TOTAL = acumulado // 44,5 s
+const TOTAL = acumulado // 49 s
 /** Fotograma que se muestra cuando la diapositiva no está activa (vista del orador, miniaturas). */
 const POSTER = INI.anuncio + 2.6
 
@@ -76,6 +82,10 @@ function indiceEscena(s: number) {
 }
 
 const { entrada: E0, scroll: S0, anuncio: A0, toque: T0, pide: P0, abordo: B0, aviso: V0, recoge: R0, cierre: C0 } = INI
+/** La cámara entra en el barco: salón de butacas (dentro de «abordo», hasta el final de la escena). */
+const SALON = B0 + 2.6 // 26,1 s
+/** Cafetería: ocupa toda la escena «recoge» y sigue de fondo bajo el cierre. */
+const BARRA = R0
 
 /* ═════════════════════════ Geometría ═════════════════════════ */
 
@@ -127,7 +137,40 @@ const IMAGENES_FEED = [
   'D-mupi-turista',
 ]
 const STORIES = ['B7-story-v1-1', 'B7-story-v1-2', 'B7-story-v1-3']
-const PRECARGA = [...IMAGENES_FEED.map(img), ...STORIES.map(img), logo('fred-olsen-express.png'), logo('talento-canario-blanco.png')]
+// Las stories primero: son lo que se ve más grande y lo único que puede retrasar el arranque.
+const PRECARGA = [...STORIES.map(img), ...IMAGENES_FEED.map(img), logo('fred-olsen-express.png'), logo('talento-canario-blanco.png')]
+/** Retraso máximo del arranque si las stories aún no han llegado por la red. */
+const ESPERA_STORIES = 1500
+
+/* ═════════════════════════ Carga de imágenes ═════════════════════════ */
+
+const conReintento = (src: string) => `${src}${src.includes('?') ? '&' : '?'}r=1`
+const cargas = new Map<string, Promise<void>>()
+/**
+ * Precarga una imagen (una sola vez por URL). Si falla, reintenta una vez con `?r=1`, la misma URL
+ * que usará <ImgCampana> al reintentar, así que el reintento también queda en caché.
+ * La promesa siempre se resuelve (cargue o no): solo sirve para saber cuándo dejar de esperar.
+ */
+function precargar(src: string): Promise<void> {
+  let p = cargas.get(src)
+  if (!p) {
+    p = new Promise<void>((listo) => {
+      const i = new Image()
+      i.decoding = 'async'
+      i.onload = () => listo()
+      i.onerror = () => {
+        const j = new Image()
+        j.decoding = 'async'
+        j.onload = j.onerror = () => listo()
+        j.src = conReintento(src)
+      }
+      i.src = src
+    })
+    cargas.set(src, p)
+  }
+  return p
+}
+const esperar = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
 
 /* ═════════════════════════ Utilidades de interpolación ═════════════════════════ */
 
@@ -289,22 +332,20 @@ const fVeloS = tramos([[T0 + 1.3, 0.6], [T0 + 2.6, 1.9]], easeIn)
 const fCortina = (reduce: boolean): F =>
   reduce ? ventana(T0 + 0.6, P0 + 0.5, 0.6, 0.5) : ventana(T0 + 2.15, P0 + 0.45, 0.35, 0.45)
 
-/* ═════════════════════════ Coreografía del mar (escenas 5–9) ═════════════════════════ */
+/* ═════════════════════════ Coreografía del mar (pide, zarpa y aviso) ═════════════════════════ */
 
 type PoseKF = { t: number; x: number; y: number; z: number; rx: number; ry: number; rz: number; sc: number }
 const POSE_B: PoseKF[] = [
   { t: P0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sc: 5.6 }, // la pantalla llena el encuadre
   { t: P0 + 2.0, x: 400, y: 10, z: 0, rx: 7, ry: -22, rz: 2, sc: 0.86 },
-  { t: P0 + 4.7, x: 410, y: 0, z: 0, rx: 4, ry: -15, rz: 1, sc: 0.86 },
-  { t: B0 + 1.0, x: -400, y: 10, z: 0, rx: 8, ry: 20, rz: -3, sc: 0.86 },
-  { t: B0 + 4.7, x: -390, y: 0, z: 0, rx: 5, ry: 14, rz: -2, sc: 0.86 },
-  { t: V0 + 1.0, x: 400, y: 10, z: 0, rx: 5, ry: -14, rz: 1.5, sc: 0.86 },
-  { t: V0 + 4.7, x: 410, y: 0, z: 0, rx: 3, ry: -8, rz: 0.5, sc: 0.86 },
-  { t: R0 + 1.0, x: -380, y: 10, z: 0, rx: 4, ry: 14, rz: -1, sc: 0.86 },
-  { t: R0 + 4.9, x: -370, y: 0, z: 0, rx: 1, ry: 6, rz: 0, sc: 0.86 },
-  { t: C0 + 1.5, x: 0, y: -140, z: -2600, rx: 18, ry: 366, rz: -6, sc: 0.86 }, // gira y se aleja
+  { t: P0 + 4.2, x: 410, y: 0, z: 0, rx: 4, ry: -15, rz: 1, sc: 0.86 },
+  { t: B0 + 1.0, x: -400, y: 10, z: 0, rx: 8, ry: 20, rz: -3, sc: 0.86 }, // zarpa
+  { t: SALON + 0.2, x: -420, y: 0, z: 0, rx: 6, ry: 16, rz: -2, sc: 0.86 },
+  { t: V0 - 0.6, x: 400, y: 10, z: 0, rx: 5, ry: -14, rz: 1.5, sc: 0.86 }, // cambia de lado, oculto tras el salón
+  { t: V0 + 4.2, x: 410, y: 0, z: 0, rx: 3, ry: -8, rz: 0.5, sc: 0.86 },
+  { t: R0 + 0.5, x: 405, y: -10, z: 0, rx: 3, ry: -8, rz: 0.5, sc: 0.86 },
 ]
-const EASES_B: EasingFunction[] = [salida, lineal, easeInOut, lineal, easeInOut, lineal, easeInOut, lineal, cubicBezier(0.5, 0, 0.7, 0.4)]
+const EASES_B: EasingFunction[] = [salida, lineal, easeInOut, lineal, easeInOut, lineal, lineal]
 const poseB = (k: keyof Omit<PoseKF, 't'>) =>
   tramos(
     POSE_B.map((p) => [p.t, p[k]]),
@@ -321,11 +362,25 @@ const fFlota = rampa(P0 + 1.6, P0 + 2.6)
 const fBalanceo = ventana(B0 + 0.4, V0 + 0.4, 1, 0.8)
 const ZARPA = B0 + 0.4
 const VIBRA: [number, number][] = [
-  [V0 + 1.25, V0 + 1.75],
-  [V0 + 2.0, V0 + 2.5],
+  [V0 + 1.05, V0 + 1.55],
+  [V0 + 1.8, V0 + 2.3],
 ]
 const fVibra = (v: number) => (VIBRA.some(([a, b]) => v >= a && v < b) ? 1 : 0)
-const fMovilBO = (v: number) => 1 - rampa(C0 + 1.0, C0 + 1.6)(v)
+
+/** Oleaje que comparten los interiores (balanceo y cabeceo): periodo de 4,2 s. */
+const ola = (v: number, fase = 0) => Math.sin(((v - ZARPA) * Math.PI * 2) / 4.2 + fase)
+
+// Transiciones mar → interior: la cámara se mete hacia el ferry mientras el interior aparece encima.
+const fEntraSalon = rampa(SALON - 1.0, SALON + 0.25, easeIn)
+const fEntraBarra = rampa(BARRA - 0.9, BARRA + 0.25, easeIn)
+/** Zoom del plano del mar hacia el ferry (vuelve a 1 mientras el salón lo tapa del todo). */
+const fZoomMar: F = (v) => 1 + 1.7 * (v < V0 - 0.6 ? fEntraSalon(v) : fEntraBarra(v))
+/** Opacidad de los interiores. */
+const fSalonO = ventana(SALON - 0.45, V0 + 0.25, 0.6, 0.6)
+const fBarraO = rampa(BARRA - 0.45, BARRA + 0.15)
+/** El mar solo se pinta cuando no lo tapa un interior opaco. */
+const marVisible = (v: number, reduce: boolean) =>
+  v >= (reduce ? T0 + 1.1 : P0 - 0.5) && !(v > SALON + 0.3 && v < V0 - 0.5) && v < BARRA + 0.4
 
 /** Desplazamiento acumulado del mar: deriva lenta y, al zarpar, avance rápido (rampa lineal de velocidad). */
 function desplazamientoMar(v: number) {
@@ -343,14 +398,17 @@ const PANT = {
   splash: [P0 - 1, P0 + 0.9],
   pedido: [P0 + 0.7, B0 + 0.4],
   viaje: [B0 + 0.3, V0 + 0.4],
-  bloqueo: [V0 + 0.3, R0 + 0.4],
-  qr: [R0 + 0.3, TOTAL + 1],
+  bloqueo: [V0 + 0.3, R0 + 1],
 } as const
 
-const PAGO = P0 + 3.0 // «✓ Pagado» + chime
-const NOTI = V0 + 1.2 // cae la notificación
-const ESCANEO = R0 + 1.6 // empieza el barrido del QR
-const ENTREGADO = R0 + 2.45 // beep + «✓ Entregado»
+const PAGO = P0 + 2.8 // «✓ Pagado» + chime
+const TARJETA = SALON + 1.1 // la tarjeta «En preparación» aparece sobre el pasajero
+const NOTI = V0 + 1.0 // cae la notificación
+const B27 = BARRA + 0.7 // «B-27» se enciende en la pantalla de pedidos listos
+const VAPOR = BARRA + 0.3 // la máquina de café espuma la leche
+const ESCANEO = BARRA + 2.4 // empieza el barrido del QR
+const ENTREGADO = BARRA + 3.25 // beep + «✓ Entregado»
+const BANDEJA = BARRA + 3.6 // la bandeja se desliza al frente (dura 1,1 s)
 
 const fNotiY = tramos(
   [
@@ -367,12 +425,40 @@ const fBarridoO = ventana(ESCANEO, ENTREGADO - 0.05, 0.12, 0.15)
 const fEntregadoS = tramos([[ENTREGADO, 0.6], [ENTREGADO + 0.2, 1.06], [ENTREGADO + 0.38, 1]], [easeOut, easeInOut])
 const fEntregadoO = rampa(ENTREGADO, ENTREGADO + 0.12)
 
+// `fijo`: rótulo de un interior, cuyo encuadre no depende del lado del móvil (se respeta con movimiento reducido)
 const ROTULOS = [
-  { a: P0 + 1.6, b: P0 + 4.9, lado: 'izq', titulo: 'Pide antes de embarcar', sub: 'Café y bocadillo, pagados desde el móvil' },
-  { a: B0 + 1.0, b: B0 + 4.9, lado: 'der', titulo: 'A bordo, sin levantarte', sub: 'Sigue en tu asiento mientras lo preparan' },
-  { a: V0 + 0.9, b: V0 + 4.9, lado: 'izq', titulo: 'Te avisa cuando está listo', sub: 'Una notificación y a la barra' },
-  { a: R0 + 0.9, b: R0 + 4.8, lado: 'der', titulo: 'Recoge sin colas', sub: 'Enseñas el QR y te lo llevas' },
+  { a: P0 + 1.6, b: P0 + 4.4, lado: 'izq', fijo: false, titulo: 'Pide antes de embarcar', sub: 'Café y bocadillo, pagados desde el móvil' },
+  { a: SALON + 0.8, b: V0 - 0.3, lado: 'der', fijo: true, titulo: 'A bordo, sin levantarte', sub: 'Sigue en tu asiento mientras lo preparan' },
+  { a: V0 + 0.7, b: V0 + 4.4, lado: 'izq', fijo: false, titulo: 'Te avisa cuando está listo', sub: 'Una notificación y a la barra' },
+  { a: R0 + 0.8, b: C0 - 0.1, lado: 'der', fijo: true, titulo: 'Recoge sin colas', sub: 'Enseñas el QR y te lo llevas' },
 ] as const
+
+/* ═════════════════════════ Coreografía de la cafetería ═════════════════════════ */
+
+// Móvil en primer plano con el QR, a la izquierda, girado hacia el lector de la barra.
+const POSE_R: PoseKF[] = [
+  { t: BARRA + 0.9, x: -470, y: 780, z: 0, rx: 20, ry: 30, rz: -7, sc: 0.6 },
+  { t: BARRA + 2.0, x: -470, y: 40, z: 0, rx: 6, ry: 24, rz: -3, sc: 0.6 },
+  { t: C0, x: -460, y: 30, z: 0, rx: 5, ry: 20, rz: -2, sc: 0.6 },
+  { t: C0 + 1.5, x: 0, y: -140, z: -2600, rx: 18, ry: 380, rz: -6, sc: 0.6 }, // gira y se aleja
+]
+const EASES_R: EasingFunction[] = [salida, lineal, cubicBezier(0.5, 0, 0.7, 0.4)]
+const poseR = (k: keyof Omit<PoseKF, 't'>) =>
+  tramos(
+    POSE_R.map((p) => [p.t, p[k]]),
+    EASES_R,
+  )
+const fRX = poseR('x')
+const fRY = poseR('y')
+const fRZ = poseR('z')
+const fRRX = poseR('rx')
+const fRRY = poseR('ry')
+const fRRZ = poseR('rz')
+const fRSC = poseR('sc')
+const fMovilRO = (v: number) => rampa(BARRA + 0.9, BARRA + 1.2)(v) * (1 - rampa(C0 + 1.0, C0 + 1.6)(v))
+/** La bandeja avanza por la encimera (z del mundo de la cafetería). */
+const BANDEJA_Z = [-300, -120] as const
+const fBandejaZ = tramos([[BANDEJA, BANDEJA_Z[0]], [BANDEJA + 1.1, BANDEJA_Z[1]]], cubicBezier(0.3, 0, 0.15, 1))
 
 /* ═════════════════════════ Sonido: efectos sincronizados ═════════════════════════ */
 
@@ -403,23 +489,53 @@ const SONIDOS: Cue[] = [
   { t: PAGO - 0.25, efecto: 'click', vol: 0.45 }, // pulsa «Pagar»
   { t: PAGO, efecto: 'chime' }, // pago confirmado
   { t: ZARPA, efecto: 'bocina', dur: 1.1 }, // el barco zarpa
+  { t: SALON - 0.95, efecto: 'whoosh', dur: 1.0, vol: 0.4 }, // la cámara entra en el barco
+  { t: TARJETA, efecto: 'pop', vol: 0.45 }, // tarjeta «En preparación» sobre el pasajero
   { t: NOTI, efecto: 'notificacion' }, // «Tu pedido está listo»
   { t: VIBRA[0][0], efecto: 'vibracion', dur: VIBRA[0][1] - VIBRA[0][0] },
   { t: VIBRA[1][0], efecto: 'vibracion', dur: VIBRA[1][1] - VIBRA[1][0] },
+  { t: BARRA - 0.85, efecto: 'whoosh', dur: 1.0, vol: 0.4 }, // entramos en la cafetería
+  { t: VAPOR, efecto: 'vapor', dur: 2.0 }, // la máquina de café espuma la leche
+  { t: B27, efecto: 'pop', vol: 0.6 }, // «B-27» en la pantalla de pedidos listos
   { t: ENTREGADO, efecto: 'beep' }, // lector de QR
+  { t: BANDEJA, efecto: 'bandeja', dur: 1.1 }, // la bandeja se desliza y la taza tintinea
   { t: C0 + 1.35, efecto: 'acorde' }, // entra el logotipo
 ]
+
+/** Redondea al compás más cercano (2,4 s), para que los cortes de la música caigan en compás. */
+const alCompas = (s: number) => Math.round(s / 2.4) * 2.4
 
 /** Lecho musical (100 BPM: pulso de 0,6 s, compás de 2,4 s; los cortes caen en compás). */
 function musica(s: number): SeccionMusica {
   const vol = Math.min(1, s / 2.5) * (1 - rampa(C0 - 0.2, C0 + 1.3, lineal)(s))
-  const ritmo = (s >= 4.8 && s < 16.8) || (s >= 19.2 && s < 38.4)
-  const arpegio = (s >= 9.6 && s < 16.8) || (s >= 19.2 && s < 38.4)
-  const brillo = s < 4.8 ? 0.2 : s < 16.8 ? 0.45 : s < 19.2 ? 0.95 : s < 38.4 ? 0.6 : 0.35
+  const fin = alCompas(C0) // 43,2
+  // En el salón el ritmo calla: queda el pad, el arpegio y el ambiente de cabina
+  const salon = s >= alCompas(SALON) && s < alCompas(V0 - 1)
+  const ritmo = (s >= 4.8 && s < 16.8) || (s >= 19.2 && s < fin && !salon)
+  const arpegio = (s >= 9.6 && s < 16.8) || (s >= 19.2 && s < fin)
+  const brillo = s < 4.8 ? 0.2 : s < 16.8 ? 0.45 : s < 19.2 ? 0.95 : salon ? 0.4 : s < fin ? 0.6 : 0.35
   return { vol, ritmo, arpegio, brillo }
 }
 
-const GUION_SONIDO = { cues: SONIDOS, olas: [[P0 + 0.2, C0 + 0.4]] as [number, number][], musica, fin: C0 + 1.8 }
+const GUION_SONIDO: GuionSonido = {
+  cues: SONIDOS,
+  ambientes: {
+    // fuera: olas abiertas mientras el móvil flota sobre el mar
+    olas: [
+      [P0 + 0.2, SALON - 0.3],
+      [V0 - 0.3, BARRA - 0.3],
+    ],
+    // dentro del salón: las olas llegan apagadas a través del casco
+    casco: [[SALON - 0.5, V0 - 0.1]],
+    // murmullo de cabina y motores en el salón y en la cafetería
+    cabina: [
+      [SALON - 0.5, V0 - 0.1],
+      [BARRA - 0.5, C0 + 0.8],
+    ],
+  },
+  musica,
+  fin: C0 + 1.8,
+}
 
 /* ═════════════════════════ Contextos ═════════════════════════ */
 
@@ -441,6 +557,13 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
   const [ciclo, setCiclo] = useState(0)
   const [silencio, setSilencio] = useState(leerSilencio)
   const [audio, setAudio] = useState<EstadoAudio>('activo')
+  // Pausa: `pausado` es lo que pidió el usuario (indicador y botón); `congelado` es lo que lee el
+  // reloj en cada fotograma (al reanudar se descongela cuando el audio ya vuelve a correr).
+  const [pausado, setPausado] = useState(false)
+  const [terminado, setTerminado] = useState(false)
+  const pausaRef = useRef(false)
+  const congelado = useRef(false)
+  const fichaPausa = useRef(0)
   const motor = useMemo(() => crearMotorSonido(GUION_SONIDO), [])
 
   // Escala del lienzo 1920×1080 al contenedor
@@ -454,19 +577,42 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     return () => ro.disconnect()
   }, [])
 
-  // Precarga de imágenes para que nada aparezca a medio decodificar
+  // Precarga de todas las imágenes al montar (también en la vista del orador y en las miniaturas),
+  // para que nada aparezca a medio llegar; las stories van primero.
   useEffect(() => {
-    PRECARGA.forEach((src) => {
-      const i = new Image()
-      i.decoding = 'async'
-      i.src = src
-    })
+    PRECARGA.forEach(precargar)
   }, [])
 
   useEffect(() => motor.alCambiarEstado(setAudio), [motor])
 
-  // Reloj + sonido: arranca desde 0 al activarse (o al repetir); se para al desactivarse
+  const fijarPausa = useCallback(
+    (v: boolean) => {
+      if (pausaRef.current === v) return
+      pausaRef.current = v
+      setPausado(v)
+      const ficha = ++fichaPausa.current
+      if (v) {
+        congelado.current = true
+        void motor.pausar(true)
+      } else {
+        // El reloj sigue cuando el audio ya corre (o a los 300 ms como mucho), para no desincronizarse
+        motor.pausar(false).then(() => {
+          if (fichaPausa.current === ficha) congelado.current = false
+        })
+      }
+    },
+    [motor],
+  )
+  const alternarPausa = useCallback(() => fijarPausa(!pausaRef.current), [fijarPausa])
+
+  // Reloj + sonido: arranca desde 0 al activarse (o al repetir); se para al desactivarse.
+  // El tiempo se acumula fotograma a fotograma y no avanza mientras está congelado (pausa).
   useEffect(() => {
+    pausaRef.current = false
+    congelado.current = false
+    fichaPausa.current++
+    setPausado(false)
+    setTerminado(false)
     if (!activo) {
       t.set(POSTER)
       setEscena(indiceEscena(POSTER))
@@ -475,18 +621,39 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     t.set(0)
     setEscena(0)
     let vivo = true
-    motor.iniciar().then((e) => vivo && setAudio(e))
+    motor.iniciar().then((e) => {
+      if (!vivo) return
+      setAudio(e)
+      // Si se pausó mientras se abría el audio, se suspende ya
+      if (pausaRef.current) void motor.pausar(true)
+    })
     let raf = 0
-    const t0 = performance.now()
+    let s = 0
+    let antes = 0
     const tick = (ahora: number) => {
-      const s = Math.min((ahora - t0) / 1000, TOTAL)
-      t.set(s)
-      motor.actualizar(s)
-      const i = indiceEscena(s)
-      setEscena((prev) => (prev === i ? prev : i))
+      if (!congelado.current) {
+        s = Math.min(s + Math.max(0, ahora - antes) / 1000, TOTAL)
+        t.set(s)
+        motor.actualizar(s)
+        const i = indiceEscena(s)
+        setEscena((prev) => (prev === i ? prev : i))
+      }
+      antes = ahora
       if (s < TOTAL) raf = requestAnimationFrame(tick)
+      else {
+        // Fin: el cierre se queda quieto y el espacio vuelve a avanzar de diapositiva
+        pausaRef.current = false
+        setPausado(false)
+        setTerminado(true)
+      }
     }
-    raf = requestAnimationFrame(tick)
+    // Si las stories aún no han llegado por la red, se espera como mucho ESPERA_STORIES
+    // (mientras, se ve el negro del arranque).
+    Promise.race([Promise.all(STORIES.map((n) => precargar(img(n)))), esperar(ESPERA_STORIES)]).then(() => {
+      if (!vivo) return
+      antes = performance.now()
+      raf = requestAnimationFrame(tick)
+    })
     return () => {
       vivo = false
       cancelAnimationFrame(raf)
@@ -512,8 +679,39 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [activo])
 
+  // Espacio: pausa y reanuda mientras el anuncio está activo y no ha terminado. Se escucha en fase
+  // de captura en `window`, antes que el manejador de la presentación, y se corta ahí (no avanza
+  // de diapositiva). También se corta el keyup para que no «pulse» un botón que tenga el foco.
+  useEffect(() => {
+    if (!activo || terminado) return
+    const esEspacio = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== ' ' && e.code !== 'Space')) return false
+      const el = e.target as HTMLElement | null
+      return !(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable))
+    }
+    const onDown = (e: KeyboardEvent) => {
+      if (!esEspacio(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat) alternarPausa()
+    }
+    const onUp = (e: KeyboardEvent) => {
+      if (!esEspacio(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', onDown, true)
+    window.addEventListener('keyup', onUp, true)
+    return () => {
+      window.removeEventListener('keydown', onDown, true)
+      window.removeEventListener('keyup', onUp, true)
+    }
+  }, [activo, terminado, alternarPausa])
+
   const enMesa = escena <= 3 // entrada, scroll, anuncio, toque
-  const enMar = escena >= 2 // se monta oculto desde «anuncio» para que esté listo al cruzar
+  const enMar = escena >= 2 && escena <= 7 // se monta oculto desde «anuncio» para que esté listo al cruzar
+  const enSalon = escena >= 4 && escena <= 6 // pide (oculto) → abordo → aviso (sale)
+  const enBarra = escena >= 6 // aviso (oculto) → recoge → cierre (de fondo)
 
   const cortar = {
     onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation(),
@@ -528,9 +726,10 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
           <section ref={raiz} className="am-raiz" aria-label="Anuncio animado de FredOnBoard">
             <p className="am-sr">
               Un móvil cae sobre una mesa y alguien hace scroll hasta un anuncio de FredOnBoard. Toca «Pide ya»: pide
-              café y bocadillo antes de embarcar en el Bajamar Express, viaja sentado sin levantarse, el móvil le avisa
-              cuando está listo y lo recoge en la barra enseñando un QR, sin colas. Pide sin levantarte. Recoge sin
-              colas.
+              café y bocadillo antes de embarcar en el Bajamar Express y lo paga. El barco zarpa; en el salón, una
+              pasajera sigue sentada en su butaca mientras su pedido está en preparación. El móvil le avisa cuando
+              está listo y en la cafetería, sin colas, enseña el QR, el lector lo valida («Entregado») y la bandeja con
+              el café y el bocadillo se desliza hacia ella. Pide sin levantarte. Recoge sin colas.
             </p>
             <div
               className="am-escenario"
@@ -539,14 +738,23 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
             >
               <div key={`${ciclo}-${activo ? 1 : 0}`} className="am-capa">
                 {enMar && <Mar />}
+                {enSalon && <Salon />}
+                {enBarra && <Barra />}
                 {enMesa && <Mesa />}
                 <Cortinilla />
+                {escena >= 4 && escena <= 7 && <Rotulos />}
                 {escena >= 7 && <Cierre />}
               </div>
             </div>
 
+            {activo && pausado && (
+              <div className="am-pausa" role="status">
+                ⏸ En pausa · espacio para seguir
+              </div>
+            )}
+
             <div className="am-controles">
-              {activo && audio === 'bloqueado' && !silencio && (
+              {activo && audio === 'bloqueado' && !silencio && !pausado && (
                 <button
                   type="button"
                   className="am-aviso-sonido"
@@ -557,6 +765,23 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
                   {...cortar}
                 >
                   🔇 Pulsa para activar el sonido
+                </button>
+              )}
+              {activo && (
+                <button
+                  type="button"
+                  className="am-boton"
+                  aria-label={pausado ? 'Reanudar (espacio)' : 'Pausar (espacio)'}
+                  aria-pressed={pausado}
+                  title={terminado ? 'El anuncio ha terminado' : pausado ? 'Reanudar (espacio)' : 'Pausar (espacio)'}
+                  disabled={terminado}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    alternarPausa()
+                  }}
+                  {...cortar}
+                >
+                  ⏯
                 </button>
               )}
               <button
@@ -592,6 +817,47 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
         </Reducido.Provider>
       </Reloj.Provider>
     </MotionConfig>
+  )
+}
+
+/**
+ * Imagen de campaña robusta: invisible hasta que carga (nada de icono de imagen rota mientras
+ * llega por la red); si falla, reintenta una vez con `?r=1` y, si vuelve a fallar, pinta un fondo de
+ * marca (degradado azul con el logotipo de texto) o el `respaldo` que se le pase.
+ */
+function ImgCampana({ src, alt = '', className, respaldo }: { src: string; alt?: string; className?: string; respaldo?: ReactNode }) {
+  const [intento, setIntento] = useState(0) // 0: original · 1: reintento · 2: fallo
+  const [cargada, setCargada] = useState(false)
+  // Si ya estaba en caché, el navegador puede tenerla completa antes de que llegue onLoad
+  const ref = useCallback((el: HTMLImageElement | null) => {
+    if (el && el.complete && el.naturalWidth > 0) setCargada(true)
+  }, [])
+  if (intento >= 2) {
+    return (
+      <span className={`am-img-fallo${className ? ` ${className}` : ''}`} role={alt ? 'img' : undefined} aria-label={alt || undefined}>
+        {respaldo ?? (
+          <b>
+            Fred<span>OnBoard</span>
+          </b>
+        )}
+      </span>
+    )
+  }
+  return (
+    <img
+      key={intento}
+      ref={ref}
+      src={intento ? conReintento(src) : src}
+      alt={alt}
+      className={className}
+      decoding="async"
+      style={{ opacity: cargada ? 1 : 0, transition: 'opacity .25s ease-out' }}
+      onLoad={() => setCargada(true)}
+      onError={() => {
+        setCargada(false)
+        setIntento((i) => i + 1)
+      }}
+    />
   )
 }
 
@@ -665,52 +931,24 @@ function Movil3D({
   )
 }
 
-/** Mano estilizada con el índice extendido; la yema está en (70, 6) del SVG. */
+/**
+ * Punto de contacto (como en los vídeos de producto): sustituye a la mano dibujada, que no resultaba creíble.
+ * Mismo marco que tenía la mano (250×760) para no tocar el resto: el centro del punto está en la «yema», (70, 6).
+ * La altura sobre el cristal ya la da el transform 3D del contenedor (al levantarse se ve más grande y se desvanece).
+ */
 function Mano() {
   const uid = useId().replace(/:/g, '')
-  const piel = `url(#${uid}p)`
   return (
     <svg className="m3-mano-svg" viewBox="0 0 250 760" width="250" height="760">
       <defs>
-        <linearGradient id={`${uid}p`} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#c98a68" />
-          <stop offset=".35" stopColor="#efc2a2" />
-          <stop offset=".6" stopColor="#e7b08f" />
-          <stop offset="1" stopColor="#bf7f5e" />
-        </linearGradient>
-        <linearGradient id={`${uid}d`} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#c58564" />
-          <stop offset=".4" stopColor="#f3c9aa" />
-          <stop offset=".7" stopColor="#e8b392" />
-          <stop offset="1" stopColor="#c07f5f" />
-        </linearGradient>
-        <linearGradient id={`${uid}u`} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#fff3ec" stopOpacity=".95" />
-          <stop offset="1" stopColor="#f2cdbb" stopOpacity=".85" />
-        </linearGradient>
-        <linearGradient id={`${uid}s`} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#7a3f26" stopOpacity="0" />
-          <stop offset="1" stopColor="#7a3f26" stopOpacity=".35" />
-        </linearGradient>
+        <radialGradient id={`${uid}t`} cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".95" />
+          <stop offset=".55" stopColor="#ffffff" stopOpacity=".55" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity=".15" />
+        </radialGradient>
       </defs>
-      <g stroke="rgba(120,60,36,.28)" strokeWidth="2">
-        {/* dorso de la mano */}
-        <path d="M18 430 C 18 340, 74 300, 140 300 C 204 300, 240 344, 240 430 L 250 760 L 6 760 Z" fill={piel} />
-        {/* dedos recogidos */}
-        <rect x="100" y="298" width="48" height="96" rx="24" fill={piel} />
-        <rect x="142" y="310" width="46" height="90" rx="23" fill={piel} />
-        <rect x="182" y="330" width="42" height="80" rx="21" fill={piel} />
-        {/* pulgar */}
-        <rect x="-4" y="330" width="58" height="190" rx="29" fill={piel} transform="rotate(-22 25 425)" />
-        {/* índice */}
-        <rect x="38" y="0" width="64" height="380" rx="32" fill={`url(#${uid}d)`} />
-      </g>
-      {/* uña y pliegues */}
-      <rect x="49" y="9" width="42" height="58" rx="20" fill={`url(#${uid}u)`} />
-      <path d="M56 16 Q70 11 84 16" stroke="#fff" strokeOpacity=".7" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <path d="M50 138 Q70 146 90 138 M52 150 Q70 156 88 150" stroke="rgba(130,70,45,.28)" strokeWidth="2" fill="none" />
-      <path d="M48 252 Q70 262 92 252" stroke="rgba(130,70,45,.25)" strokeWidth="2" fill="none" />
-      <rect x="0" y="560" width="250" height="200" fill={`url(#${uid}s)`} />
+      <circle cx="70" cy="6" r="38" fill="rgba(7,28,69,.18)" />
+      <circle cx="70" cy="6" r="30" fill={`url(#${uid}t)`} stroke="rgba(11,52,120,.45)" strokeWidth="3" />
     </svg>
   )
 }
@@ -990,7 +1228,7 @@ function Historias() {
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className="fd-historia">
           <i>
-            <img src={img(IMAGENES_FEED[(i * 3 + 1) % IMAGENES_FEED.length])} alt="" />
+            <ImgCampana src={img(IMAGENES_FEED[(i * 3 + 1) % IMAGENES_FEED.length])} respaldo={<b>F</b>} />
           </i>
           <b style={{ width: 34 + ((i * 13) % 20) }} />
         </div>
@@ -1011,7 +1249,7 @@ function Post({ alto, i }: { alto: number; i: number }) {
         <em>···</em>
       </div>
       <div className="fd-post-img" style={{ height: alto }}>
-        <img src={img(IMAGENES_FEED[i % IMAGENES_FEED.length])} alt="" />
+        <ImgCampana src={img(IMAGENES_FEED[i % IMAGENES_FEED.length])} />
       </div>
       <div className="fd-post-acc">
         <IconoCorazon />
@@ -1052,9 +1290,13 @@ function AnuncioFeed() {
         <em>···</em>
       </div>
       <div className="fd-ad-img" style={{ height: AD_IMG }}>
-        <img src={img(STORIES[0])} alt="" />
-        <motion.img src={img(STORIES[1])} alt="" style={{ opacity: o2 }} />
-        <motion.img src={img(STORIES[2])} alt="" style={{ opacity: o3 }} />
+        <ImgCampana src={img(STORIES[0])} />
+        <motion.div className="fd-ad-capa" style={{ opacity: o2 }}>
+          <ImgCampana src={img(STORIES[1])} />
+        </motion.div>
+        <motion.div className="fd-ad-capa" style={{ opacity: o3 }}>
+          <ImgCampana src={img(STORIES[2])} />
+        </motion.div>
         <div className="fd-ad-barras">
           {[b1, b2, b3].map((b, i) => (
             <span key={i}>
@@ -1093,11 +1335,13 @@ function Cortinilla() {
   )
 }
 
-/* ═════════════════════════ Escenas 5–8: el mar ═════════════════════════ */
+/* ═════════════════════════ El mar (pide, zarpa y aviso) ═════════════════════════ */
 
 function Mar() {
   const reduce = useContext(Reducido)
-  const visible = useT((v) => (v >= (reduce ? T0 + 1.1 : P0 - 0.5) ? 'visible' : 'hidden'))
+  const visible = useT((v) => (marVisible(v, reduce) ? 'visible' : 'hidden'))
+  // Al entrar en el barco, el plano del mar se acerca al ferry (con movimiento reducido, solo fundido)
+  const zoom = useT((v) => (reduce ? 1 : fZoomMar(v)))
   const mar = (f: number, ancho = 1920) => (v: number) => (reduce ? 0 : -mod(desplazamientoMar(v) * f, ancho))
   const xMontes = useT((v) => (reduce ? 0 : -desplazamientoMar(v) * 0.06))
   const xLejos = useT(mar(0.3))
@@ -1112,7 +1356,7 @@ function Mar() {
   const olasY2 = useT((v) => (reduce ? 0 : Math.sin(v * 0.9 + 1) * 10))
 
   return (
-    <motion.div className="am-capa m3-mar" style={{ visibility: visible, zIndex: 1 }}>
+    <motion.div className="am-capa m3-mar" style={{ visibility: visible, zIndex: 1, scale: zoom, transformOrigin: '1010px 594px' }}>
       <Cielo />
       <motion.div className="m3-capa-ancha" style={{ x: xMontes }}>
         <Montes />
@@ -1136,10 +1380,18 @@ function Mar() {
         <Olas capa="cerca" />
       </motion.div>
       <div className="am-capa m3-luz-mar" />
+    </motion.div>
+  )
+}
+
+/** Rótulos grandes 01–04, por encima del mar y de los interiores. */
+function Rotulos() {
+  return (
+    <div className="am-capa m3-rotulos" style={{ zIndex: 3 }}>
       {ROTULOS.map((r, i) => (
         <Rotulo key={i} n={i + 1} {...r} />
       ))}
-    </motion.div>
+    </div>
   )
 }
 
@@ -1161,14 +1413,13 @@ function MovilFlotante() {
   })
   const reflejo = useT((v) => (reduce ? 0 : -fBRY(v) * 7 - fBRZ(v) * 6))
   const cantos = useT((v) => (!reduce && fBSC(v) > 1.6 ? 'hidden' : 'visible'))
-  const opacidad = useT((v) => (reduce ? 1 - rampa(C0, C0 + 0.8)(v) : fMovilBO(v)))
   // Sombra suave bajo el móvil (sobre el agua)
   const sombra = useT((v) => {
     const sc = reduce ? 0.86 : fBSC(v)
     const x = reduce ? 400 : fBX(v)
     return `translate(${x}px, ${(reduce ? 0 : fFlota(v) * Math.sin(v * 1.25) * 4) + 470 * sc}px) scale(${sc * (1 - (reduce ? 0 : fFlota(v)) * Math.sin(v * 1.25) * 0.06)})`
   })
-  const sombraO = useT((v) => (reduce ? 0.5 : 0.55 * rampa(P0 + 1.2, P0 + 2.2)(v) * fMovilBO(v)))
+  const sombraO = useT((v) => (reduce ? 0.5 : 0.55 * rampa(P0 + 1.2, P0 + 2.2)(v)))
   // Halo de aviso
   const haloS = useT((v) => 0.9 + 0.5 * rampa(NOTI, NOTI + 1.3, easeOut)(v))
   const haloO = useT((v) => (reduce ? 0 : tramos([[NOTI, 0], [NOTI + 0.15, 0.7], [NOTI + 1.3, 0]])(v)))
@@ -1176,13 +1427,13 @@ function MovilFlotante() {
   return (
     <>
       <motion.i className="m3-sombra-mar" style={{ transform: sombra, opacity: sombraO }} />
-      <motion.div className="am-capa m3-camara-mar" style={{ opacity: opacidad }}>
+      <div className="am-capa m3-camara-mar">
         <div className="m3-ancla">
           <Movil3D pose={pose} reflejo={reflejo} cantos={cantos}>
             <PantallasApp />
           </Movil3D>
         </div>
-      </motion.div>
+      </div>
       <motion.i className="m3-halo" style={{ scale: haloS, opacity: haloO }} />
     </>
   )
@@ -1228,9 +1479,6 @@ function PantallasApp() {
       </Pant>
       <Pant rango={PANT.bloqueo} className="ap-bloqueo">
         <PantallaBloqueo />
-      </Pant>
-      <Pant rango={PANT.qr} className="ap">
-        <PantallaQr />
       </Pant>
     </>
   )
@@ -1397,10 +1645,11 @@ function PantallaQr() {
   )
 }
 
-function Rotulo({ n, a, b, lado: ladoGuion, titulo, sub }: { n: number; a: number; b: number; lado: 'izq' | 'der'; titulo: string; sub: string }) {
+function Rotulo({ n, a, b, lado: ladoGuion, fijo, titulo, sub }: { n: number; a: number; b: number; lado: 'izq' | 'der'; fijo: boolean; titulo: string; sub: string }) {
   const reduce = useContext(Reducido)
-  // Con movimiento reducido el móvil no cambia de lado: los rótulos van siempre a la izquierda
-  const lado = reduce ? 'izq' : ladoGuion
+  // Con movimiento reducido el móvil del mar no cambia de lado: sus rótulos van siempre a la
+  // izquierda. Los de los interiores (`fijo`) mantienen su lado.
+  const lado = reduce && !fijo ? 'izq' : ladoGuion
   const o = useT(ventana(a, b, 0.6, 0.45))
   const x = useT((v) => (reduce ? 0 : (1 - rampa(a, a + 0.8, easeOut)(v)) * (lado === 'izq' ? -40 : 40)))
   const y = useT((v) => (reduce ? 0 : rampa(b - 0.45, b)(v) * -16))
@@ -1611,6 +1860,617 @@ function Ferry() {
   )
 }
 
+/* ═════════════════════════ Interiores: utilidades 3D ═════════════════════════ */
+
+/** Plano de un mundo 3D: centrado en el ancla y colocado con `tf` (translate/rotate). */
+function Plano({ w, h, tf, className, style, children }: { w: number; h: number; tf: string; className?: string; style?: CSSProperties; children?: ReactNode }) {
+  return (
+    <div className={`p3${className ? ` ${className}` : ''}`} style={{ ...style, width: w, height: h, left: -w / 2, top: -h / 2, transform: tf }}>
+      {children}
+    </div>
+  )
+}
+
+/** Rectángulo redondeado como subtrayecto SVG (para recortar ventanas con evenodd). */
+function rrect(x: number, y: number, w: number, h: number, r: number) {
+  return `M${x + r} ${y} H${x + w - r} A${r} ${r} 0 0 1 ${x + w} ${y + r} V${y + h - r} A${r} ${r} 0 0 1 ${x + w - r} ${y + h} H${x + r} A${r} ${r} 0 0 1 ${x} ${y + h - r} V${y + r} A${r} ${r} 0 0 1 ${x + r} ${y} Z`
+}
+
+/* ═════════════════════════ Interior 1: salón del Bajamar Express ═════════════════════════ */
+
+// Mundo del salón en px (≈ 280 px por metro). El ojo de la cámara está en y = 0 y mira hacia -z:
+// las butacas miran a cámara, con el pasillo central delante.
+const SL = { mitad: 760, suelo: 430, techo: -360, cerca: 420, fondo: -2860 }
+const SL_LARGO = SL.cerca - SL.fondo // 3280
+const SL_CZ = (SL.cerca + SL.fondo) / 2 // -1220
+const SL_ALTO = SL.suelo - SL.techo // 790
+const SL_CY = (SL.suelo + SL.techo) / 2 // 35
+/** z del respaldo de cada fila de butacas. */
+const SL_FILAS = Array.from({ length: 8 }, (_, i) => -160 - i * 290)
+/** x del centro de cada butaca: tres a cada lado del pasillo. */
+const SL_ASIENTOS = [-650, -500, -350, 350, 500, 650]
+/** z del centro de cada ventana (una por fila, a ambos lados). */
+const SL_VENTANAS = Array.from({ length: 11 }, (_, i) => 250 - i * 290)
+const VENT = { ancho: 200, arriba: -190, abajo: 150, radio: 60 }
+/** La pasajera: butaca de pasillo de la primera fila, a la izquierda (las de detrás asoman la cabeza). */
+const PASAJERA = { x: -350, z: SL_FILAS[0] + 70 }
+/** Paisaje que se ve por las ventanas: un plano a cada lado, más allá del casco. */
+const SL_EXT = { x: 1000, cerca: 560, fondo: -4200, alto: 1400 }
+const SL_EXT_LARGO = SL_EXT.cerca - SL_EXT.fondo
+const SL_EXT_CZ = (SL_EXT.cerca + SL_EXT.fondo) / 2
+/** Periodo del dibujo del mar en movimiento (px del plano exterior). */
+const PERIODO_MAR = 1000
+
+const fDollySalon = rampa(SALON - 0.45, V0 + 0.25, cubicBezier(0.3, 0.1, 0.4, 1))
+const fTarjetaS = tramos([[TARJETA, 0.7], [TARJETA + 0.25, 1.05], [TARJETA + 0.45, 1]], [easeOut, easeInOut])
+const fTarjetaO = rampa(TARJETA, TARJETA + 0.3, easeOut)
+
+function Salon() {
+  const reduce = useContext(Reducido)
+  const o = useT(fSalonO)
+  const vis = useT((v) => (fSalonO(v) > 0 ? 'visible' : 'hidden'))
+  // Cámara: avanza despacio por el pasillo hacia la pasajera, con el balanceo del barco
+  const mundo = useT((v) => {
+    if (reduce) return 'translate3d(0px, 0px, 200px)'
+    const u = fDollySalon(v)
+    return `rotateZ(${ola(v) * 0.9}deg) translate3d(${-30 + 40 * u}px, ${ola(v, 0.9) * 7}px, ${60 + 240 * u}px) rotateY(${-2.5 + 4 * u}deg)`
+  })
+  // El mar pasa por las ventanas hacia popa (lejos de la cámara); el horizonte sube y baja con el balanceo
+  const marIzq = useT((v) => (reduce ? 0 : mod(desplazamientoMar(v) * 4.2, PERIODO_MAR) - PERIODO_MAR))
+  const marDer = useT((v) => (reduce ? 0 : -mod(desplazamientoMar(v) * 4.2, PERIODO_MAR)))
+  const horizonte = useT((v) => (reduce ? 0 : ola(v, 0.4) * 22))
+  const sol = useT((v) => (reduce ? 0.8 : 0.72 + 0.28 * ola(v, 1.7)))
+
+  return (
+    <motion.div className="am-capa sl" style={{ opacity: o, visibility: vis, zIndex: 2 }}>
+      <div className="m3-camara sl-camara">
+        <motion.div className="m3-mundo" style={{ transform: mundo }}>
+          <div className="m3-ancla">
+            {/* Paisaje exterior (detrás de las paredes) */}
+            {(['izq', 'der'] as const).map((lado) => (
+              <Plano
+                key={lado}
+                w={SL_EXT_LARGO}
+                h={SL_EXT.alto}
+                className={`sl-exterior ${lado}`}
+                tf={`translate3d(${lado === 'izq' ? -SL_EXT.x : SL_EXT.x}px, 0px, ${SL_EXT_CZ}px) rotateY(${lado === 'izq' ? 90 : -90}deg)`}
+              >
+                <motion.div className="sl-exterior-mar" style={{ y: horizonte }}>
+                  <motion.div className="sl-olas" style={{ x: lado === 'izq' ? marIzq : marDer }}>
+                    <MarVentana ancho={SL_EXT_LARGO + PERIODO_MAR} />
+                  </motion.div>
+                </motion.div>
+              </Plano>
+            ))}
+
+            {/* Caja del salón */}
+            <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-techo" tf={`translate3d(0px, ${SL.techo}px, ${SL_CZ}px) rotateX(-90deg)`} />
+            <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-suelo" tf={`translate3d(0px, ${SL.suelo}px, ${SL_CZ}px) rotateX(90deg)`}>
+              <SueloSalon />
+            </Plano>
+            <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-sol" tf={`translate3d(0px, ${SL.suelo - 2}px, ${SL_CZ}px) rotateX(90deg)`}>
+              <motion.div className="am-llena" style={{ opacity: sol }}>
+                <SolSuelo />
+              </motion.div>
+            </Plano>
+            <Plano w={SL_LARGO} h={SL_ALTO} tf={`translate3d(${-SL.mitad}px, ${SL_CY}px, ${SL_CZ}px) rotateY(90deg)`}>
+              <ParedSalon lado="izq" />
+            </Plano>
+            <Plano w={SL_LARGO} h={SL_ALTO} tf={`translate3d(${SL.mitad}px, ${SL_CY}px, ${SL_CZ}px) rotateY(-90deg)`}>
+              <ParedSalon lado="der" />
+            </Plano>
+            <Plano w={SL.mitad * 2} h={SL_ALTO} className="sl-fondo" tf={`translate3d(0px, ${SL_CY}px, ${SL.fondo}px)`}>
+              <div className="sl-puerta">
+                <i />
+              </div>
+              <div className="sl-letrero">
+                <CafeIcono size={34} /> Cafetería · Recogida <b>FredOnBoard</b>
+              </div>
+            </Plano>
+            {/* Bruma de profundidad: aclara lo más lejano */}
+            <Plano w={SL.mitad * 2} h={SL_ALTO} className="sl-bruma" tf={`translate3d(0px, ${SL_CY}px, -1900px)`} />
+
+            {/* Butacas */}
+            {SL_FILAS.map((z, f) =>
+              SL_ASIENTOS.map((x, a) => (
+                <div key={`${f}-${a}`} className="g3" style={{ transform: `translate3d(${x}px, 0px, ${z}px)` }}>
+                  <Plano w={136} h={190} className="sl-respaldo" tf="translate3d(0px, 205px, 0px)">
+                    <i className="sl-funda" />
+                  </Plano>
+                  <Plano w={136} h={150} className="sl-cojin" tf="translate3d(0px, 300px, 75px) rotateX(90deg)" />
+                  <Plano w={128} h={130} className="sl-faldon" tf="translate3d(0px, 365px, 150px)" />
+                </div>
+              )),
+            )}
+
+            {/* Pasajeros: siluetas sencillas, sin caras ni manos */}
+            <Plano w={160} h={240} tf={`translate3d(${PASAJERA.x}px, 180px, ${PASAJERA.z}px)`}>
+              <Pasajero movil />
+            </Plano>
+            {[
+              [500, SL_FILAS[3]],
+              [-500, SL_FILAS[5]],
+              [650, SL_FILAS[6]],
+            ].map(([x, z], i) => (
+              <Plano key={i} w={160} h={240} className="sl-lejos" tf={`translate3d(${x}px, 180px, ${z + 70}px)`}>
+                <Pasajero />
+              </Plano>
+            ))}
+
+            {/* Tarjeta del pedido flotando sobre la pasajera */}
+            <Plano w={420} h={190} tf={`translate3d(${PASAJERA.x}px, -190px, ${PASAJERA.z + 10}px)`}>
+              <TarjetaPedido />
+            </Plano>
+          </div>
+        </motion.div>
+      </div>
+      <div className="am-capa sl-luz" />
+    </motion.div>
+  )
+}
+
+/** Tarjeta «En preparación» (la misma información que la pantalla del móvil). */
+function TarjetaPedido() {
+  const reduce = useContext(Reducido)
+  const o = useT(fTarjetaO)
+  const sc = useT((v) => (reduce ? 1 : fTarjetaS(v)))
+  const y = useT((v) => (reduce ? 0 : Math.sin(v * 1.3) * 6))
+  const prog = useT((v) => 0.2 + 0.5 * rampa(TARJETA + 0.3, V0 - 0.3, lineal)(v))
+  return (
+    <motion.div className="sl-tarjeta" style={{ opacity: o, scale: sc, y }}>
+      <div className="sl-tarjeta-cab">
+        <CafeIcono size={50} />
+        <div>
+          <small>Pedido B-27</small>
+          <b>En preparación</b>
+          <span>Sigue en tu asiento: te avisamos</span>
+        </div>
+      </div>
+      <div className="ap-progreso">
+        <motion.i style={{ scaleX: prog }} />
+      </div>
+      <i className="sl-tarjeta-pico" />
+    </motion.div>
+  )
+}
+
+/** Silueta de pasajera sentada (cabeza, moño y torso). Con `movil`, el brillo de la pantalla en el regazo. */
+function Pasajero({ movil = false }: { movil?: boolean }) {
+  const uid = useId().replace(/:/g, '')
+  return (
+    <svg viewBox="0 0 160 240" width="160" height="240" className="sl-pasajero">
+      <defs>
+        <linearGradient id={`${uid}c`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1a3a73" />
+          <stop offset="1" stopColor="#0b2150" />
+        </linearGradient>
+        <radialGradient id={`${uid}g`} cx="80" cy="176" r="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#bcd6ff" stopOpacity=".55" />
+          <stop offset="1" stopColor="#bcd6ff" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="98" cy="10" r="12" fill={`url(#${uid}c)`} />
+      <ellipse cx="80" cy="38" rx="27" ry="33" fill={`url(#${uid}c)`} />
+      <rect x="70" y="64" width="20" height="26" fill={`url(#${uid}c)`} />
+      <path d="M14 240 C14 160 20 118 44 102 C56 94 68 90 80 90 C92 90 104 94 116 102 C140 118 146 160 146 240 Z" fill={`url(#${uid}c)`} />
+      {/* luz de la ventana (a la izquierda) en el contorno */}
+      <path d="M54 34 C54 16 64 6 80 5 M44 102 C26 114 19 150 16 200" fill="none" stroke="#ffd98a" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" />
+      {movil && (
+        <>
+          <ellipse cx="80" cy="176" rx="62" ry="54" fill={`url(#${uid}g)`} />
+          <rect x="66" y="168" width="28" height="46" rx="6" fill="#dbe8ff" transform="rotate(-8 80 191)" />
+          <rect x="70" y="174" width="20" height="8" rx="2" fill={AMARILLO} transform="rotate(-8 80 191)" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/** Pared lateral del salón con las ventanas recortadas (evenodd), zócalo azul y filete amarillo. */
+function ParedSalon({ lado }: { lado: 'izq' | 'der' }) {
+  const uid = useId().replace(/:/g, '')
+  const W = SL_LARGO
+  const H = SL_ALTO
+  // En la pared izquierda el borde izquierdo del plano es el extremo cercano; en la derecha, el lejano
+  const xs = SL_VENTANAS.map((z) => (lado === 'izq' ? SL.cerca - z : z - SL.fondo))
+  const y0 = VENT.arriba - SL.techo
+  const alto = VENT.abajo - VENT.arriba
+  const huecos = xs.map((x) => rrect(x - VENT.ancho / 2, y0, VENT.ancho, alto, VENT.radio)).join(' ')
+  const pared = `M0 0 H${W} V${H} H0 Z ${huecos}`
+  const zocalo = 200 - SL.techo
+  const cerca = lado === 'izq' ? 0 : 1
+  const soleada = lado === 'izq'
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="sl-pared">
+      <defs>
+        <linearGradient id={`${uid}p`} x1={cerca} y1="0" x2={1 - cerca} y2="0">
+          <stop offset="0" stopColor={soleada ? '#f3f1ea' : '#e3e9f2'} />
+          <stop offset="1" stopColor="#aebfd8" />
+        </linearGradient>
+        <linearGradient id={`${uid}v`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#000" stopOpacity=".12" />
+          <stop offset=".25" stopColor="#000" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity=".08" />
+        </linearGradient>
+      </defs>
+      <path d={pared} fill={`url(#${uid}p)`} fillRule="evenodd" />
+      <path d={pared} fill={`url(#${uid}v)`} fillRule="evenodd" />
+      <rect x="0" y={zocalo} width={W} height={H - zocalo} fill="#173b78" />
+      <rect x="0" y={zocalo - 12} width={W} height="6" fill={AMARILLO} />
+      {xs.map((x, i) => (
+        <g key={i}>
+          <path d={rrect(x - VENT.ancho / 2, y0, VENT.ancho, alto, VENT.radio)} fill="none" stroke="#c9d3e3" strokeWidth="14" />
+          <path
+            d={rrect(x - VENT.ancho / 2 + 7, y0 + 7, VENT.ancho - 14, alto - 14, VENT.radio - 7)}
+            fill="none"
+            stroke={soleada ? '#fff3d0' : '#8a9bb8'}
+            strokeOpacity={soleada ? 0.8 : 0.6}
+            strokeWidth="3"
+          />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+/** Moqueta azul con la alfombra del pasillo. */
+function SueloSalon() {
+  return (
+    <div className="sl-moqueta">
+      <i className="sl-pasillo" />
+    </div>
+  )
+}
+
+/** Manchas de sol de las ventanas de la izquierda sobre la moqueta (entran hacia la cámara). */
+function SolSuelo() {
+  // El borde superior del plano del suelo es el extremo lejano: y local = z − fondo
+  const ys = SL_VENTANAS.map((z) => z - SL.fondo)
+  return (
+    <svg width={SL.mitad * 2} height={SL_LARGO} viewBox={`0 0 ${SL.mitad * 2} ${SL_LARGO}`} className="am-llena">
+      {ys.map((y, i) => (
+        <polygon key={i} points={`0,${y - 95} 0,${y + 95} 560,${y + 290} 560,${y + 110}`} fill="#ffd690" opacity=".2" />
+      ))}
+    </svg>
+  )
+}
+
+/** Mar visto por las ventanas: destellos y crestas que se repiten cada PERIODO_MAR px. */
+function MarVentana({ ancho }: { ancho: number }) {
+  const trazos = useMemo(() => {
+    let s = 11
+    const r = () => {
+      s = (s * 16807) % 2147483647
+      return s / 2147483647
+    }
+    return Array.from({ length: 90 }, () => {
+      const d = Math.pow(r(), 1.7) // más densos y finos junto al horizonte
+      return { x: r() * PERIODO_MAR, y: 4 + d * 640, w: 12 + d * 140 + r() * 30, h: 1.5 + d * 4, o: 0.18 + r() * 0.35 }
+    })
+  }, [])
+  const copias = Math.ceil(ancho / PERIODO_MAR)
+  return (
+    <svg width={ancho} height={700} viewBox={`0 0 ${ancho} 700`} className="sl-olas-svg">
+      {Array.from({ length: copias }, (_, c) =>
+        trazos.map((t, i) => <rect key={`${c}-${i}`} x={c * PERIODO_MAR + t.x} y={t.y} width={t.w} height={t.h} rx={t.h / 2} fill="#e8f1ff" opacity={t.o} />),
+      )}
+    </svg>
+  )
+}
+
+/* ═════════════════════════ Interior 2: la cafetería (recogida) ═════════════════════════ */
+
+// Mundo de la cafetería: barra delante (frente en z = 0), barra trasera con la máquina de café y
+// pared del fondo con la pantalla de pedidos. El ojo está a ~1,2 m sobre la encimera.
+const BR = { encimera: 330, suelo: 640, techo: -650, fondo: -1100, encFondo: -400, trasera: -900 }
+const BR_VITRINA = { x: 575, z: -210, ancho: 490, fondo: 240, alto: 230 }
+const BR_LECTOR = { x: -230, z: -80 }
+const BR_BANDEJA_X = 130
+
+const fDollyBarra = rampa(BARRA - 0.45, C0 + 1.6, cubicBezier(0.3, 0.1, 0.4, 1))
+const fB27S = tramos([[B27, 0.6], [B27 + 0.2, 1.08], [B27 + 0.38, 1]], [easeOut, easeInOut])
+const fB27O = rampa(B27, B27 + 0.12)
+const fRayoO = ventana(ESCANEO, ENTREGADO + 0.05, 0.12, 0.2)
+const fLedOk = ventana(ENTREGADO, ENTREGADO + 1.2, 0.05, 0.6)
+
+function Barra() {
+  const reduce = useContext(Reducido)
+  const o = useT(fBarraO)
+  const vis = useT((v) => (fBarraO(v) > 0 ? 'visible' : 'hidden'))
+  const mundo = useT((v) => {
+    if (reduce) return 'translate3d(0px, 0px, 100px)'
+    const u = fDollyBarra(v)
+    return `rotateZ(${ola(v) * 0.45}deg) translate3d(${30 - 60 * u}px, ${ola(v, 0.9) * 4}px, ${200 * u}px)`
+  })
+  const bandeja = useT((v) => `translate3d(${BR_BANDEJA_X}px, ${BR.encimera}px, ${reduce ? (v >= BANDEJA ? BANDEJA_Z[1] : BANDEJA_Z[0]) : fBandejaZ(v)}px)`)
+  const rayo = useT(fRayoO)
+  const uid = useId().replace(/:/g, '')
+  const led = useT(fLedOk)
+  const ojo = useT((v) => (reduce ? 0 : ola(v, 0.4) * 8))
+
+  return (
+    <motion.div className="am-capa br" style={{ opacity: o, visibility: vis, zIndex: 2 }}>
+      <div className="m3-camara br-camara">
+        <motion.div className="m3-mundo" style={{ transform: mundo }}>
+          <div className="m3-ancla">
+            {/* Pared del fondo: pantalla de pedidos, ojos de buey y balda con tazas */}
+            <Plano w={4000} h={BR.suelo - BR.techo} className="br-pared" tf={`translate3d(0px, ${(BR.suelo + BR.techo) / 2}px, ${BR.fondo}px)`}>
+              <div className="br-balda" style={{ left: 2000 - 1500, top: -40 - BR.techo }}>
+                {Array.from({ length: 8 }, (_, i) => (
+                  <i key={i} />
+                ))}
+              </div>
+              {[1050, 1450].map((x) => (
+                <div key={x} className="br-ojo" style={{ left: 2000 + x - 80, top: -170 - BR.techo - 80 }}>
+                  <motion.i style={{ y: ojo }} />
+                </div>
+              ))}
+              <div className="br-pantalla" style={{ left: 2000 - 380, top: -470 - BR.techo }}>
+                <PantallaPedidos />
+              </div>
+            </Plano>
+            <Plano w={4000} h={1400} className="br-techo" tf={`translate3d(0px, ${BR.techo}px, -400px) rotateX(-90deg)`} />
+
+            {/* Barra trasera y máquina de café */}
+            <Plano w={3800} h={BR.trasera - BR.fondo} className="br-trasera-top" tf={`translate3d(0px, ${BR.encimera}px, ${(BR.trasera + BR.fondo) / 2}px) rotateX(90deg)`} />
+            <Plano w={3800} h={BR.suelo - BR.encimera} className="br-trasera" tf={`translate3d(0px, ${(BR.suelo + BR.encimera) / 2}px, ${BR.trasera}px)`} />
+            <Plano w={620} h={400} tf={`translate3d(150px, ${BR.encimera - 200}px, -990px)`}>
+              <MaquinaCafe />
+            </Plano>
+            <Plano w={160} h={240} tf={`translate3d(-90px, 60px, -980px)`}>
+              <Vapor />
+            </Plano>
+
+            {/* Letrero colgante de recogida */}
+            <Plano w={580} h={110} className="br-letrero" tf="translate3d(-230px, -505px, -520px)">
+              <span>Recogida</span>
+              <b>
+                Fred<em>OnBoard</em>
+              </b>
+            </Plano>
+
+            {/* Barra principal */}
+            <Plano w={3600} h={-BR.encFondo} className="br-encimera" tf={`translate3d(0px, ${BR.encimera}px, ${BR.encFondo / 2}px) rotateX(90deg)`} />
+            <Plano w={3600} h={BR.suelo - BR.encimera} className="br-frente" tf={`translate3d(0px, ${(BR.suelo + BR.encimera) / 2}px, 0px)`}>
+              <b>
+                Fred<em>OnBoard</em>
+              </b>
+              <span>On Board Club · Bajamar Express</span>
+            </Plano>
+
+            {/* Vitrina con bocadillos */}
+            <div className="g3" style={{ transform: `translate3d(${BR_VITRINA.x}px, 0px, ${BR_VITRINA.z}px)` }}>
+              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.alto} className="br-vitrina-fondo" tf={`translate3d(0px, ${BR.encimera - BR_VITRINA.alto / 2}px, ${-BR_VITRINA.fondo / 2}px)`} />
+              {[-150, 0, 150].map((x, i) => (
+                <Plano key={`a${i}`} w={130} h={82} tf={`translate3d(${x}px, ${BR.encimera - 44}px, -40px)`}>
+                  <BocadilloIcono size={130} />
+                </Plano>
+              ))}
+              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.fondo} className="br-vitrina-balda" tf={`translate3d(0px, ${BR.encimera - 118}px, 0px) rotateX(90deg)`} />
+              {[-150, 0, 150].map((x, i) => (
+                <Plano key={`b${i}`} w={110} h={70} tf={`translate3d(${x + 40}px, ${BR.encimera - 156}px, 20px)`}>
+                  <BocadilloIcono size={110} />
+                </Plano>
+              ))}
+              <Plano w={BR_VITRINA.fondo} h={BR_VITRINA.alto} className="br-cristal lado" tf={`translate3d(${-BR_VITRINA.ancho / 2}px, ${BR.encimera - BR_VITRINA.alto / 2}px, 0px) rotateY(90deg)`} />
+              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.fondo} className="br-cristal techo" tf={`translate3d(0px, ${BR.encimera - BR_VITRINA.alto}px, 0px) rotateX(90deg)`} />
+              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.alto} className="br-cristal" tf={`translate3d(0px, ${BR.encimera - BR_VITRINA.alto / 2}px, ${BR_VITRINA.fondo / 2}px)`}>
+                <span className="br-precio">Bocadillos · 4,50 €</span>
+              </Plano>
+            </div>
+
+            {/* Lector de QR */}
+            <Plano w={130} h={170} tf={`translate3d(${BR_LECTOR.x}px, ${BR.encimera - 85}px, ${BR_LECTOR.z}px)`}>
+              <Lector led={led} />
+            </Plano>
+
+            {/* Bandeja con el café y el bocadillo (se desliza al frente al entregar) */}
+            <motion.div className="g3" style={{ transform: bandeja }}>
+              <Plano w={340} h={220} className="br-bandeja" tf="translate3d(0px, -3px, 0px) rotateX(90deg)" />
+              <Plano w={74} h={34} className="br-ticket" tf="translate3d(-120px, -20px, -70px)">
+                B-27
+              </Plano>
+              <Plano w={110} h={128} tf="translate3d(-70px, -67px, 10px)">
+                <TazaCafe />
+              </Plano>
+              <Plano w={150} h={94} tf="translate3d(75px, -50px, 40px)">
+                <BocadilloIcono size={150} />
+              </Plano>
+            </motion.div>
+          </div>
+        </motion.div>
+      </div>
+      <div className="am-capa br-luz" />
+      {/* Haz del lector hacia el QR del móvil */}
+      <motion.svg className="am-capa br-rayo" viewBox="0 0 1920 1080" style={{ opacity: rayo }}>
+        <defs>
+          <linearGradient id={`${uid}r`} x1="700" y1="738" x2="552" y2="520" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#ffcc00" stopOpacity=".75" />
+            <stop offset="1" stopColor="#ffcc00" stopOpacity=".08" />
+          </linearGradient>
+        </defs>
+        <polygon points="700,738 548,440 558,600" fill={`url(#${uid}r)`} />
+      </motion.svg>
+      <MovilBarra />
+    </motion.div>
+  )
+}
+
+/** Pantalla de la cafetería: en preparación y listos, con «B-27» que se enciende. */
+function PantallaPedidos() {
+  const reduce = useContext(Reducido)
+  const s = useT((v) => (reduce ? 1 : fB27S(v)))
+  const o = useT(fB27O)
+  const brillo = useT((v) => (v < B27 || reduce ? 0 : v < ENTREGADO ? 0.55 + 0.45 * Math.abs(Math.sin((v - B27) * 3)) : 0.35))
+  const ok = useT(rampa(ENTREGADO, ENTREGADO + 0.2))
+  return (
+    <div className="br-pedidos">
+      <div className="br-pedidos-cab">
+        <b>
+          Fred<em>OnBoard</em>
+        </b>
+        <span>Pedidos</span>
+      </div>
+      <div className="br-pedidos-cols">
+        <div>
+          <small>En preparación</small>
+          <span>B-28</span>
+          <span>B-29</span>
+        </div>
+        <div>
+          <small>Listos</small>
+          <motion.div className="br-b27" style={{ scale: s, opacity: o }}>
+            <motion.i style={{ opacity: brillo }} />
+            B-27
+            <motion.em style={{ opacity: ok }}>✓</motion.em>
+          </motion.div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Máquina de café de dos grupos (cromada, con frontal azul de la marca). */
+function MaquinaCafe() {
+  const uid = useId().replace(/:/g, '')
+  return (
+    <svg viewBox="0 0 620 400" width="620" height="400" className="br-maquina">
+      <defs>
+        <linearGradient id={`${uid}m`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f2f5fa" />
+          <stop offset=".45" stopColor="#c3ccda" />
+          <stop offset="1" stopColor="#8796ad" />
+        </linearGradient>
+        <linearGradient id={`${uid}h`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" />
+          <stop offset=".5" stopColor="#fff" stopOpacity=".7" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {/* tazas calentándose encima */}
+      {[150, 220, 290, 360, 430].map((x) => (
+        <g key={x}>
+          <path d={`M${x} 14 h40 l-4 26 h-32 Z`} fill="#fff" stroke="#c8d2e2" strokeWidth="2" />
+          <rect x={x - 2} y="10" width="44" height="6" rx="3" fill={NAVY} />
+        </g>
+      ))}
+      <rect x="20" y="40" width="580" height="250" rx="26" fill={`url(#${uid}m)`} />
+      <rect x="40" y="46" width="540" height="10" rx="5" fill={`url(#${uid}h)`} />
+      {/* frontal de la marca */}
+      <rect x="50" y="70" width="520" height="70" rx="14" fill={NAVY} />
+      <text x="310" y="114" fontSize="30" fontWeight="800" fill="#fff" textAnchor="middle" letterSpacing="-0.5">
+        Fred<tspan fill={AMARILLO}>OnBoard</tspan>
+      </text>
+      <rect x="78" y="92" width="48" height="24" rx="5" fill="#2a1b05" />
+      <rect x="84" y="98" width="36" height="12" rx="3" fill={AMARILLO} opacity=".85" />
+      <rect x="494" y="92" width="48" height="24" rx="5" fill="#2a1b05" />
+      <rect x="500" y="98" width="36" height="12" rx="3" fill={AMARILLO} opacity=".85" />
+      {/* grupos y portafiltros */}
+      {[230, 410].map((x) => (
+        <g key={x}>
+          <path d={`M${x - 46} 150 h92 l-12 34 h-68 Z`} fill="#5d6c86" />
+          <rect x={x - 38} y="184" width="76" height="16" rx="6" fill="#2b3447" />
+          <rect x={x + 30} y="186" width="74" height="12" rx="6" fill="#0d1424" />
+        </g>
+      ))}
+      {/* lanza de vapor */}
+      <path d="M86 150 V230 Q86 246 72 252" fill="none" stroke="#9aa8bf" strokeWidth="8" strokeLinecap="round" />
+      <circle cx="86" cy="150" r="10" fill="#5d6c86" />
+      {/* jarra de leche bajo la lanza */}
+      <path d="M48 252 h44 l-4 46 h-36 Z" fill="#dfe5ee" stroke="#9aa8bf" strokeWidth="2" />
+      {/* bandeja de goteo y taza bajo el grupo izquierdo */}
+      <rect x="40" y="296" width="540" height="22" rx="6" fill="#3a465c" />
+      {Array.from({ length: 26 }, (_, i) => (
+        <rect key={i} x={56 + i * 20} y="300" width="10" height="14" rx="2" fill="#25304a" />
+      ))}
+      <path d="M210 252 h40 l-4 42 h-32 Z" fill="#fff" stroke="#c8d2e2" strokeWidth="2" />
+      <rect x="30" y="318" width="560" height="82" rx="10" fill="#0e2a5c" />
+      <rect x="30" y="318" width="560" height="6" fill={AMARILLO} />
+    </svg>
+  )
+}
+
+/** Vapor de la lanza: bocanadas que suben y se deshacen (más intensas mientras espuma la leche). */
+function Vapor() {
+  const reduce = useContext(Reducido)
+  return (
+    <div className="br-vapor">
+      {[0, 1, 2, 3, 4].map((j) => (
+        <Bocanada key={j} j={j} reduce={reduce} />
+      ))}
+    </div>
+  )
+}
+
+const fVaporFuerte = ventana(VAPOR, VAPOR + 2.1, 0.2, 0.5)
+
+function Bocanada({ j, reduce }: { j: number; reduce: boolean }) {
+  const fase = (v: number) => mod((v - VAPOR) / 1.1 + j / 5, 1)
+  const y = useT((v) => -fase(v) * 190)
+  const x = useT((v) => Math.sin(fase(v) * 5 + j) * 14)
+  const scale = useT((v) => 0.45 + fase(v) * 1.5)
+  const opacity = useT((v) => (reduce ? 0 : (0.12 + 0.88 * fVaporFuerte(v)) * Math.sin(Math.PI * fase(v)) * 0.6))
+  return <motion.i style={{ x, y, scale, opacity }} />
+}
+
+/** Lector de QR de sobremesa, con el cabezal girado hacia el cliente y un LED que se pone verde. */
+function Lector({ led }: { led: MotionValue<number> }) {
+  return (
+    <div className="br-lector">
+      <svg viewBox="0 0 130 170" width="130" height="170">
+        <ellipse cx="70" cy="160" rx="52" ry="9" fill="#0b1630" opacity=".35" />
+        <rect x="26" y="140" width="88" height="22" rx="10" fill="#1b2438" />
+        <rect x="58" y="70" width="22" height="74" rx="8" fill="#2b3447" />
+        <path d="M14 34 Q14 18 32 16 L104 10 Q120 10 120 26 L120 66 Q120 80 104 80 L32 82 Q14 82 14 66 Z" fill="#1b2438" />
+        <path d="M18 30 Q18 22 28 22 L44 22 L44 74 L28 74 Q18 74 18 66 Z" fill="#3c6fb8" opacity=".85" />
+        <circle cx="98" cy="30" r="5" fill="#5a6782" />
+      </svg>
+      <motion.i style={{ opacity: led }} />
+    </div>
+  )
+}
+
+/** Taza de café con leche sobre su plato (de frente). */
+function TazaCafe() {
+  return (
+    <svg viewBox="0 0 110 128" width="110" height="128">
+      <path d="M38 22 q-6-8 0-16 M55 22 q-6-8 0-16 M72 22 q-6-8 0-16" stroke="#d7e2f3" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <ellipse cx="55" cy="118" rx="52" ry="9" fill="#e9eef6" stroke="#c3ccda" strokeWidth="2" />
+      <path d="M86 58 q20 0 18 20 q-2 18 -22 16" fill="none" stroke="#fff" strokeWidth="8" />
+      <path d="M18 34 H92 L86 108 Q84 116 74 116 H36 Q26 116 24 108 Z" fill="#fff" stroke="#c3ccda" strokeWidth="2" />
+      <ellipse cx="55" cy="35" rx="37" ry="7" fill="#c89b6d" />
+      <rect x="20" y="62" width="70" height="12" fill={NAVY} />
+      <rect x="20" y="74" width="70" height="3" fill={AMARILLO} />
+    </svg>
+  )
+}
+
+/** Móvil en primer plano con el QR, delante de la barra. */
+function MovilBarra() {
+  const reduce = useContext(Reducido)
+  const pose = useT((v) => {
+    if (reduce) return 'translate3d(-470px, 40px, 0px) rotateX(6deg) rotateY(24deg) rotateZ(-3deg) scale(0.6)'
+    const flota = rampa(BARRA + 1.6, BARRA + 2.4)(v) * (1 - rampa(C0, C0 + 0.4)(v))
+    const y = fRY(v) + flota * Math.sin(v * 1.25) * 8
+    const rx = fRRX(v) + flota * Math.sin(v * 0.9) * 1.2
+    const ry = fRRY(v) + flota * Math.sin(v * 0.7 + 1) * 1.5
+    return `translate3d(${fRX(v)}px, ${y}px, ${fRZ(v)}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${fRRZ(v)}deg) scale(${fRSC(v)})`
+  })
+  const reflejo = useT((v) => (reduce ? -150 : -fRRY(v) * 7 - fRRZ(v) * 6))
+  const opacidad = useT((v) => (reduce ? rampa(BARRA + 0.9, BARRA + 1.3)(v) * (1 - rampa(C0, C0 + 0.8)(v)) : fMovilRO(v)))
+  return (
+    <motion.div className="am-capa m3-camara-mar" style={{ opacity: opacidad }}>
+      <div className="m3-ancla">
+        <Movil3D pose={pose} reflejo={reflejo}>
+          <div className="m3-scr ap">
+            <PantallaQr />
+          </div>
+        </Movil3D>
+      </div>
+    </motion.div>
+  )
+}
+
 /* ═════════════════════════ Cierre ═════════════════════════ */
 
 function Cierre() {
@@ -1638,9 +2498,9 @@ function Cierre() {
         </Ap>
         <Ap a={C0 + 2.8} dur={0.7} dy={24} className="m3-cierre-logos">
           <span className="m3-logo-caja">
-            <img src={logo('fred-olsen-express.png')} alt="Fred. Olsen Express" />
+            <ImgCampana src={logo('fred-olsen-express.png')} alt="Fred. Olsen Express" className="texto" respaldo="Fred. Olsen Express" />
           </span>
-          <img className="m3-logo-tc" src={logo('talento-canario-blanco.png')} alt="Talento Canario" />
+          <ImgCampana className="m3-logo-tc texto" src={logo('talento-canario-blanco.png')} alt="Talento Canario" respaldo="Talento Canario" />
         </Ap>
       </div>
     </div>

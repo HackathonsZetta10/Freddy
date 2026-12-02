@@ -9,6 +9,12 @@
 //   caen en esa ventana, en el instante exacto del AudioContext que les corresponde.
 //   Si el contexto está suspendido (autoplay bloqueado) no se acumula nada: al reanudarse sigue
 //   desde el punto en que esté la animación.
+// · Pausa: `pausar(true)` suspende el AudioContext, con lo que su reloj (`currentTime`) se congela
+//   junto con todo lo ya programado (los 120 ms de margen, los ambientes en bucle y las colas de
+//   eco). `pausar(false)` lo reanuda: como el reloj del audio y el de la animación se paran a la
+//   vez, lo programado sigue cuadrando con `t` y lo nuevo se programa relativo a `currentTime`.
+// · Ambientes continuos (olas, olas a través del casco, murmullo de cabina) se encienden y apagan
+//   con fundido según los tramos del guion.
 
 export type Efecto =
   | 'whoosh'
@@ -23,6 +29,11 @@ export type Efecto =
   | 'vibracion'
   | 'beep'
   | 'acorde'
+  | 'vapor'
+  | 'bandeja'
+
+/** Sonidos de fondo continuos. */
+export type Ambiente = 'olas' | 'casco' | 'cabina'
 
 export type Cue = { t: number; efecto: Efecto; vol?: number; dur?: number }
 
@@ -40,8 +51,8 @@ export type SeccionMusica = {
 
 export type GuionSonido = {
   cues: Cue[]
-  /** Tramos con murmullo de olas [desde, hasta] en segundos. */
-  olas: [number, number][]
+  /** Tramos [desde, hasta] (segundos) de cada ambiente continuo. */
+  ambientes: Partial<Record<Ambiente, [number, number][]>>
   musica: (s: number) => SeccionMusica
   /** Segundo en que deja de programarse la música. */
   fin: number
@@ -157,7 +168,7 @@ class Sesion {
   readonly eco: DelayNode
   private bucleEco: AudioNode[]
   private fuentes = new Set<AudioScheduledSourceNode>()
-  private olas: { parar: (cuando: number) => void } | null = null
+  private ambientes = new Map<Ambiente, { parar: (cuando: number) => void }>()
   private cerrada = false
 
   constructor(private g: Global) {
@@ -242,18 +253,22 @@ class Sesion {
     return n
   }
 
-  iniciarOlas(cuando: number) {
-    if (this.olas || this.cerrada) return
-    this.olas = olas(this, cuando)
+  iniciarAmbiente(a: Ambiente, cuando: number) {
+    if (this.ambientes.has(a) || this.cerrada) return
+    this.ambientes.set(a, AMBIENTES[a](this, cuando))
   }
 
-  pararOlas(cuando: number) {
-    this.olas?.parar(cuando)
-    this.olas = null
+  pararAmbiente(a: Ambiente, cuando: number) {
+    this.ambientes.get(a)?.parar(cuando)
+    this.ambientes.delete(a)
   }
 
-  hayOlas() {
-    return this.olas !== null
+  pararAmbientes(cuando: number) {
+    for (const a of [...this.ambientes.keys()]) this.pararAmbiente(a, cuando)
+  }
+
+  hayAmbiente(a?: Ambiente) {
+    return a ? this.ambientes.has(a) : this.ambientes.size > 0
   }
 
   cerrar(fundido = 0.3) {
@@ -510,49 +525,144 @@ function acorde(s: Sesion, t: number, vol: number) {
   })
 }
 
-/** Murmullo de olas: ruido rosa filtrado con dos LFO (volumen y filtro), en estéreo. */
-function olas(s: Sesion, t: number) {
+/** Bus de un ambiente continuo: sube en `entra` s y, al pararlo, baja en `sale` s y detiene sus fuentes. */
+function busAmbiente(s: Sesion, t: number, entra: number, sale: number) {
   const { ctx } = s
   const fuentes: AudioScheduledSourceNode[] = []
   const bus = s.ganancia(s.sfx)
   bus.gain.setValueAtTime(0, t)
-  bus.gain.linearRampToValueAtTime(1, t + 1.6)
-  const lados: [number, number, number][] = [
-    [-0.55, 0.11, 0.071],
-    [0.55, 0.083, 0.053],
-  ]
-  for (const [pan, fVol, fFil] of lados) {
-    const g = s.ganancia(s.panorama(pan, bus), 0.16)
-    const lp = s.filtro('lowpass', 700, 0.4, g)
-    fuentes.push(
-      s.ruido(t, t + 3600, lp, true),
-      // LFO de volumen: la ola que llega y se retira
-      s.osc('sine', fVol, t, t + 3600, s.ganancia(g.gain, 0.11)),
-      // LFO del filtro: espuma más brillante en la cresta
-      s.osc('sine', fFil, t, t + 3600, s.ganancia(lp.frequency, 380)),
-    )
-  }
-  // capa de espuma aguda muy baja
-  const ge = s.ganancia(bus, 0.025)
-  fuentes.push(
-    s.ruido(t, t + 3600, s.filtro('highpass', 3500, 0.5, ge), false),
-    s.osc('sine', 0.09, t, t + 3600, s.ganancia(ge.gain, 0.02)),
-  )
+  bus.gain.linearRampToValueAtTime(1, t + entra)
   return {
+    bus,
+    fuentes,
     parar(cuando: number) {
       const ahora = Math.max(cuando, ctx.currentTime)
       bus.gain.cancelScheduledValues(ahora)
       bus.gain.setValueAtTime(bus.gain.value, ahora)
-      bus.gain.linearRampToValueAtTime(0, ahora + 1.2)
+      bus.gain.linearRampToValueAtTime(0, ahora + sale)
       for (const f of fuentes) {
         try {
-          f.stop(ahora + 1.3)
+          f.stop(ahora + sale + 0.1)
         } catch {
           /* ya parada */
         }
       }
     },
   }
+}
+
+/**
+ * Murmullo de olas: ruido rosa filtrado con dos LFO (volumen y filtro), en estéreo.
+ * `apagado`: las mismas olas oídas desde dentro, a través del casco (filtro muy grave, sin espuma).
+ */
+function olas(s: Sesion, t: number, apagado = false) {
+  const a = busAmbiente(s, t, apagado ? 1.2 : 1.6, apagado ? 1 : 1.2)
+  const lados: [number, number, number][] = [
+    [-0.55, 0.11, 0.071],
+    [0.55, 0.083, 0.053],
+  ]
+  for (const [pan, fVol, fFil] of lados) {
+    const g = s.ganancia(s.panorama(apagado ? pan * 0.5 : pan, a.bus), apagado ? 0.2 : 0.16)
+    const lp = s.filtro('lowpass', apagado ? 230 : 700, apagado ? 0.7 : 0.4, g)
+    a.fuentes.push(
+      s.ruido(t, t + 3600, lp, true),
+      // LFO de volumen: la ola que llega y se retira (dentro, golpea el casco más despacio)
+      s.osc('sine', apagado ? fVol * 0.8 : fVol, t, t + 3600, s.ganancia(g.gain, apagado ? 0.14 : 0.11)),
+      // LFO del filtro: espuma más brillante en la cresta
+      s.osc('sine', fFil, t, t + 3600, s.ganancia(lp.frequency, apagado ? 90 : 380)),
+    )
+  }
+  if (!apagado) {
+    // capa de espuma aguda muy baja
+    const ge = s.ganancia(a.bus, 0.025)
+    a.fuentes.push(
+      s.ruido(t, t + 3600, s.filtro('highpass', 3500, 0.5, ge), false),
+      s.osc('sine', 0.09, t, t + 3600, s.ganancia(ge.gain, 0.02)),
+    )
+  }
+  return a
+}
+
+/**
+ * Ambiente de cabina: murmullo de pasajeros (ruido rosa en dos bandas de voz con LFO lentos,
+ * sin palabras) y el zumbido grave de los motores del barco.
+ */
+function cabina(s: Sesion, t: number) {
+  const a = busAmbiente(s, t, 1, 1)
+  // motores: grave, constante
+  const gm = s.ganancia(a.bus, 0.2)
+  a.fuentes.push(s.ruido(t, t + 3600, s.filtro('lowpass', 130, 0.9, gm), true))
+  const gz = s.ganancia(a.bus, 0.018)
+  a.fuentes.push(s.osc('sine', 49, t, t + 3600, gz), s.osc('sine', 98.3, t, t + 3600, s.ganancia(a.bus, 0.006)))
+  // murmullo: dos «formantes» de voz que respiran a ritmos distintos, uno a cada lado
+  const bandas: [number, number, number, number, number][] = [
+    // pan, frecuencia, Q, nivel, LFO
+    [-0.35, 430, 0.8, 0.07, 0.23],
+    [0.35, 950, 1.3, 0.03, 0.37],
+  ]
+  for (const [pan, f, q, nivel, lfo] of bandas) {
+    const g = s.ganancia(s.panorama(pan, a.bus), nivel)
+    a.fuentes.push(
+      s.ruido(t, t + 3600, s.filtro('bandpass', f, q, g), true),
+      s.osc('sine', lfo, t, t + 3600, s.ganancia(g.gain, nivel * 0.45)),
+    )
+  }
+  return a
+}
+
+const AMBIENTES: Record<Ambiente, (s: Sesion, t: number) => { parar: (cuando: number) => void }> = {
+  olas: (s, t) => olas(s, t),
+  casco: (s, t) => olas(s, t, true),
+  cabina,
+}
+
+/** Máquina de café: vapor del espumador (ruido agudo con aleteo) y burbujeo de la leche. */
+function vapor(s: Sesion, t: number, vol: number, dur: number) {
+  const g = s.ganancia(s.panorama(0.2, s.sfx))
+  const bp = s.filtro('bandpass', 5200, 0.7, g)
+  s.ruido(t, t + dur + 0.5, s.filtro('highpass', 2200, 0.6, bp))
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(0.32 * vol, t + 0.12)
+  g.gain.setValueAtTime(0.32 * vol, t + dur - 0.3)
+  g.gain.linearRampToValueAtTime(0, t + dur + 0.35)
+  // aleteo del chorro de vapor
+  s.osc('sine', 13, t, t + dur + 0.5, s.ganancia(g.gain, 0.05 * vol))
+  // burbujeo grave de la leche (segunda mitad)
+  const t2 = t + dur * 0.35
+  const gb = s.ganancia(s.sfx)
+  s.ruido(t2, t + dur + 0.5, s.filtro('lowpass', 650, 1.2, gb), true)
+  gb.gain.setValueAtTime(0, t2)
+  gb.gain.linearRampToValueAtTime(0.16 * vol, t2 + 0.25)
+  gb.gain.setValueAtTime(0.16 * vol, t + dur - 0.3)
+  gb.gain.linearRampToValueAtTime(0, t + dur + 0.3)
+  s.osc('square', 9, t2, t + dur + 0.5, s.ganancia(gb.gain, 0.1 * vol))
+}
+
+/** La bandeja se desliza sobre la encimera y la taza tintinea al pararse. */
+function bandeja(s: Sesion, t: number, vol: number, dur: number) {
+  const g = s.ganancia(s.sfx)
+  const bp = s.filtro('bandpass', 900, 0.9, g)
+  bp.frequency.setValueAtTime(700, t)
+  bp.frequency.linearRampToValueAtTime(1100, t + dur)
+  s.ruido(t, t + dur + 0.1, bp)
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(0.2 * vol, t + dur * 0.3)
+  g.gain.linearRampToValueAtTime(0, t + dur)
+  // tintineo de la taza sobre el plato
+  const tc = t + dur
+  ;[
+    [2650, 0.07],
+    [3970, 0.035],
+  ].forEach(([f, v]) => {
+    const gc = s.ganancia(s.sfx)
+    s.osc('sine', f, tc, tc + 0.5, gc)
+    percusion(gc.gain, tc, v * vol, 0.002, 0.35)
+  })
+  // golpe sordo al pararse
+  const gt = s.ganancia(s.sfx)
+  const o = s.osc('sine', 160, tc, tc + 0.2, gt)
+  o.frequency.exponentialRampToValueAtTime(70, tc + 0.12)
+  percusion(gt.gain, tc, 0.18 * vol, 0.003, 0.14)
 }
 
 const EFECTOS: Record<Efecto, (s: Sesion, t: number, vol: number, dur: number) => void> = {
@@ -568,6 +678,8 @@ const EFECTOS: Record<Efecto, (s: Sesion, t: number, vol: number, dur: number) =
   vibracion,
   beep,
   acorde,
+  vapor,
+  bandeja,
 }
 
 const DURACION_POR_DEFECTO: Partial<Record<Efecto, number>> = {
@@ -575,6 +687,8 @@ const DURACION_POR_DEFECTO: Partial<Record<Efecto, number>> = {
   swoosh: 1.6,
   bocina: 1.1,
   vibracion: 0.5,
+  vapor: 1.8,
+  bandeja: 1,
 }
 
 /* ───────────────────────── Música ───────────────────────── */
@@ -651,18 +765,26 @@ function pulso(s: Sesion, b: number, cuando: number, sec: SeccionMusica) {
 export type EstadoAudio = 'sin-audio' | 'activo' | 'bloqueado'
 
 export type MotorSonido = {
-  /** Abre una sesión nueva desde el segundo 0. Devuelve si el audio está sonando. */
+  /** Abre una sesión nueva desde el segundo 0 (y quita la pausa). Devuelve si el audio está sonando. */
   iniciar(): Promise<EstadoAudio>
-  /** Llamar en cada fotograma con el segundo actual de la línea de tiempo. */
+  /** Llamar en cada fotograma con el segundo actual de la línea de tiempo (no mientras está en pausa). */
   actualizar(s: number): void
   /** Fundido a silencio en 0,3 s y parada de todos los nodos. */
   detener(): void
   /** Intenta reanudar el contexto tras un gesto del usuario. */
   desbloquear(): Promise<EstadoAudio>
+  /**
+   * Pausa (suspende el AudioContext: se congela su reloj con todo lo programado) o reanuda.
+   * La promesa se resuelve cuando el audio vuelve a correr (o a los 300 ms como mucho), para que
+   * la animación arranque a la vez que el sonido.
+   */
+  pausar(v: boolean): Promise<void>
   silenciar(v: boolean): void
   estado(): EstadoAudio
   alCambiarEstado(fn: (e: EstadoAudio) => void): () => void
 }
+
+const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export function crearMotorSonido(guion: GuionSonido): MotorSonido {
   let sesion: Sesion | null = null
@@ -670,12 +792,19 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
   const cues = [...guion.cues].sort((a, b) => a.t - b.t)
   let proxCue = 0
   const oyentes = new Set<(e: EstadoAudio) => void>()
+  const ambientes = Object.entries(guion.ambientes) as [Ambiente, [number, number][]][]
+  // Pausa pedida por el usuario: mientras dura, el estado que se anuncia es el de antes de pausar
+  // (así no aparece el aviso de «audio bloqueado» por la suspensión voluntaria).
+  let pausado = false
+  let estadoAntes: EstadoAudio = 'activo'
+  let reanudando = false
 
-  const estado = (): EstadoAudio => {
+  const estadoReal = (): EstadoAudio => {
     const g = global
     if (!g) return typeof window !== 'undefined' && (window.AudioContext || 'webkitAudioContext' in window) ? 'bloqueado' : 'sin-audio'
     return g.ctx.state === 'running' ? 'activo' : 'bloqueado'
   }
+  const estado = (): EstadoAudio => (pausado || reanudando ? estadoAntes : estadoReal())
   const avisar = () => {
     const e = estado()
     oyentes.forEach((fn) => fn(e))
@@ -684,9 +813,9 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
   const reanudar = async (): Promise<EstadoAudio> => {
     const g = crearGlobal()
     if (!g) return 'sin-audio'
-    if (g.ctx.state !== 'running') {
+    if (g.ctx.state !== 'running' && !pausado) {
       try {
-        await Promise.race([g.ctx.resume(), new Promise((r) => setTimeout(r, 500))])
+        await Promise.race([g.ctx.resume(), esperar(500)])
       } catch {
         /* sin gesto del usuario */
       }
@@ -698,6 +827,8 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
   return {
     async iniciar() {
       sesion?.cerrar()
+      pausado = false
+      reanudando = false
       const g = crearGlobal()
       if (!g) return 'sin-audio'
       g.ctx.onstatechange = avisar
@@ -710,12 +841,12 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
     actualizar(s) {
       const g = global
       const ses = sesion
-      if (!g || !ses) return
+      if (!g || !ses || pausado || reanudando) return
       const vent = s + MARGEN
       if (g.ctx.state !== 'running') {
         // Sin audio todavía: no se programa nada. Al reanudarse, los bucles de abajo descartan
         // lo que ya llegue tarde, así que no se acumulan sonidos atrasados.
-        if (ses.hayOlas()) ses.pararOlas(g.ctx.currentTime)
+        if (ses.hayAmbiente()) ses.pararAmbientes(g.ctx.currentTime)
         return
       }
       const ahora = g.ctx.currentTime
@@ -728,10 +859,12 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
         EFECTOS[c.efecto](ses, aAudio(c.t), c.vol ?? 1, c.dur ?? DURACION_POR_DEFECTO[c.efecto] ?? 1)
       }
 
-      // Ambiente continuo: olas
-      const enOlas = guion.olas.some(([a, b]) => s >= a && s < b)
-      if (enOlas && !ses.hayOlas()) ses.iniciarOlas(ahora + 0.02)
-      if (!enOlas && ses.hayOlas()) ses.pararOlas(ahora)
+      // Ambientes continuos (olas, casco, cabina)
+      for (const [a, tramos] of ambientes) {
+        const dentro = tramos.some(([x, y]) => s >= x && s < y)
+        if (dentro && !ses.hayAmbiente(a)) ses.iniciarAmbiente(a, ahora + 0.02)
+        if (!dentro && ses.hayAmbiente(a)) ses.pararAmbiente(a, ahora)
+      }
 
       // Volumen del lecho musical, suavizado
       const sec = guion.musica(s)
@@ -747,13 +880,58 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
 
     detener() {
       if (sesion) {
-        sesion.pararOlas(sesion.ctx.currentTime)
-        sesion.cerrar(0.3)
+        // En pausa el reloj del audio está parado: el fundido se completará al reanudarse (la
+        // siguiente sesión reanuda el contexto); se acorta para que no quede nada colgando.
+        sesion.pararAmbientes(sesion.ctx.currentTime)
+        sesion.cerrar(pausado ? 0.02 : 0.3)
       }
       sesion = null
+      pausado = false
+      reanudando = false
     },
 
     desbloquear: reanudar,
+
+    async pausar(v) {
+      const g = global
+      if (v) {
+        if (pausado) return
+        if (!reanudando) estadoAntes = estadoReal()
+        pausado = true
+        if (g && g.ctx.state === 'running') {
+          try {
+            await g.ctx.suspend()
+          } catch {
+            /* ya suspendido */
+          }
+        }
+        return
+      }
+      if (!pausado) return
+      pausado = false
+      if (!g || g.ctx.state === 'running') {
+        avisar()
+        return
+      }
+      // Reanudar es un gesto del usuario (tecla o clic), así que también desbloquea el audio si el
+      // navegador lo tenía bloqueado.
+      reanudando = true
+      try {
+        await Promise.race([g.ctx.resume(), esperar(300)])
+      } catch {
+        /* sin permiso: seguirá en silencio */
+      }
+      reanudando = false
+      // Si se volvió a pausar mientras se reanudaba, se suspende otra vez
+      if (pausado && (g.ctx.state as AudioContextState) === 'running') {
+        try {
+          await g.ctx.suspend()
+        } catch {
+          /* ya suspendido */
+        }
+      }
+      avisar()
+    },
 
     silenciar(v) {
       guardarSilencio(v)

@@ -1,6 +1,6 @@
 // Demo Day (#/demoday): QR para que el público pida desde el móvil y la Barra y el Manager del prototipo en vivo, para proyectar en 16:9.
 // Se carga aparte (lazy en App.tsx) porque arrastra el store del prototipo y el cliente de Supabase.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as RPointerEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useConexion, reiniciarDemo, type Conexion } from '../proto/vivo'
 import { VELOCIDADES, etiquetaVelocidad, fase, horaDe, irAFase, resetDemo, setAjustes, setViaje, useProtoState, type Fase } from '../proto/store'
@@ -177,6 +177,117 @@ function Vaciar({ conexion }: { conexion: Conexion }) {
   )
 }
 
+type Esquina = 'br' | 'bl' | 'tl' | 'tr'
+const ESQUINAS: Esquina[] = ['br', 'bl', 'tl', 'tr']
+const NOMBRE_ESQUINA: Record<Esquina, string> = { br: 'inferior derecha', bl: 'inferior izquierda', tl: 'superior izquierda', tr: 'superior derecha' }
+const leerEsquina = (): Esquina => {
+  const v = localStorage.getItem('dd-qrf-esquina') as Esquina | null
+  return v && ESQUINAS.includes(v) ? v : 'br'
+}
+
+/**
+ * QR flotante sobre los iframes (va dentro de la zona que pasa a pantalla completa, así se ve también en Fullscreen).
+ * Se oculta con un fundido mientras el QR grande de la cabecera está en pantalla. Minimizable (botón o tecla Q)
+ * y movible a cualquiera de las cuatro esquinas: arrastrándolo (se ajusta a la esquina más cercana) o con el botón ⤡.
+ */
+function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
+  const [minimizado, setMinimizado] = useState(() => localStorage.getItem('dd-qrf-min') === '1')
+  const [esquina, setEsquina] = useState<Esquina>(leerEsquina)
+  const [arrastre, setArrastre] = useState<{ dx: number; dy: number } | null>(null)
+  const inicio = useRef<{ x: number; y: number; id: number } | null>(null)
+  const tarjeta = useRef<HTMLDivElement>(null)
+
+  useEffect(() => localStorage.setItem('dd-qrf-min', minimizado ? '1' : '0'), [minimizado])
+  useEffect(() => localStorage.setItem('dd-qrf-esquina', esquina), [esquina])
+
+  // Tecla Q: alterna minimizado (ignorada si se está escribiendo o con modificadores)
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.key !== 'q' && e.key !== 'Q') return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      setMinimizado((m) => !m)
+    }
+    window.addEventListener('keydown', f)
+    return () => window.removeEventListener('keydown', f)
+  }, [])
+
+  const siguienteEsquina = () => setEsquina((e) => ESQUINAS[(ESQUINAS.indexOf(e) + 1) % ESQUINAS.length])
+
+  // Arrastre con puntero (ratón o táctil): se captura el puntero para que los iframes no se lo "coman"
+  const alPulsar = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+    inicio.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const alMover = (e: RPointerEvent<HTMLDivElement>) => {
+    const i = inicio.current
+    if (!i || i.id !== e.pointerId) return
+    const dx = e.clientX - i.x
+    const dy = e.clientY - i.y
+    if (arrastre || Math.hypot(dx, dy) > 6) setArrastre({ dx, dy })
+  }
+  const alSoltar = (e: RPointerEvent<HTMLDivElement>) => {
+    const i = inicio.current
+    if (!i || i.id !== e.pointerId) return
+    inicio.current = null
+    const el = tarjeta.current
+    const zona = el?.offsetParent as HTMLElement | null
+    if (arrastre && el && zona) {
+      const r = el.getBoundingClientRect()
+      const z = zona.getBoundingClientRect()
+      const cx = r.left + r.width / 2 - z.left
+      const cy = r.top + r.height / 2 - z.top
+      const abajo = cy > z.height / 2
+      const dcha = cx > z.width / 2
+      setEsquina(abajo ? (dcha ? 'br' : 'bl') : dcha ? 'tr' : 'tl')
+    }
+    setArrastre(null)
+  }
+
+  return (
+    <div
+      ref={tarjeta}
+      className={`dd-qrf ${esquina}${visible ? ' on' : ''}${minimizado ? ' min' : ''}${arrastre ? ' arrastrando' : ''}`}
+      style={arrastre ? { transform: `translate(${arrastre.dx}px, ${arrastre.dy}px)` } : undefined}
+      onPointerDown={alPulsar}
+      onPointerMove={alMover}
+      onPointerUp={alSoltar}
+      onPointerCancel={alSoltar}
+      title="Arrastra para moverlo · tecla Q para minimizar"
+    >
+      {minimizado ? (
+        <button type="button" className="dd-qrf-pill" aria-label="Mostrar el QR para pedir (tecla Q)" aria-expanded={false} onClick={() => setMinimizado(false)}>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="currentColor">
+            <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8-2h2v2h-2v-2zm2 2h2v2h-2v-2zm2-2h2v2h-2v-2zm2 2h2v2h-2v-2zm-6 2h2v2h-2v-2zm2 2h2v2h-2v-2zm2-2h2v2h-2v-2zm2 2h2v2h-2v-2z" />
+          </svg>
+          QR
+        </button>
+      ) : (
+        <>
+          <div className="dd-qrf-bar">
+            <b>Escanea y pide</b>
+            <button type="button" aria-label={`Mover el QR a otra esquina (ahora ${NOMBRE_ESQUINA[esquina]})`} title="Cambiar de esquina" onClick={siguienteEsquina}>
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+              </svg>
+            </button>
+            <button type="button" aria-label="Minimizar el QR (tecla Q)" aria-expanded title="Minimizar (Q)" onClick={() => setMinimizado(true)}>
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          <div className="dd-qrf-img" role="img" aria-label="Código QR para pedir desde el móvil en la demo en directo">
+            <QRCodeSVG value={url} size={200} fgColor="#0b3478" style={{ width: '100%', height: 'auto', display: 'block' }} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 export default function DemoDay() {
   const urlVivo = window.location.href.split('#')[0] + '#/app/vivo'
   const conexion = useConexion()
@@ -197,6 +308,20 @@ export default function DemoDay() {
     const f = () => setPantallaCompleta(document.fullscreenElement === escenario.current)
     document.addEventListener('fullscreenchange', f)
     return () => document.removeEventListener('fullscreenchange', f)
+  }, [])
+
+  // QR grande de la cabecera: mientras se vea (al menos la mitad), el flotante se oculta para no duplicarlo
+  const qrCabecera = useRef<HTMLDivElement>(null)
+  const [cabeceraVisible, setCabeceraVisible] = useState(true)
+  useEffect(() => {
+    const el = qrCabecera.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setCabeceraVisible(false)
+      return
+    }
+    const io = new IntersectionObserver(([e]) => setCabeceraVisible(e.isIntersecting), { threshold: 0.5 })
+    io.observe(el)
+    return () => io.disconnect()
   }, [])
 
   // en móvil, una sola vista a la vez
@@ -223,7 +348,7 @@ export default function DemoDay() {
             {est.texto}
           </span>
         </div>
-        <div className="dd-qr">
+        <div ref={qrCabecera} className="dd-qr">
           <div className="dd-qr-img">
             <QRCodeSVG value={urlVivo} size={240} fgColor="#0b3478" style={{ width: '100%', height: 'auto', display: 'block' }} />
           </div>
@@ -262,6 +387,7 @@ export default function DemoDay() {
               Salir
             </button>
           )}
+          <QrFlotante url={urlVivo} visible={pantallaCompleta || !cabeceraVisible} />
         </div>
       </div>
 

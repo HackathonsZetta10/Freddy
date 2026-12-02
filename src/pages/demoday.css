@@ -91,3 +91,37 @@
 .dd-solovivo span { display: flex; flex-direction: column; line-height: 1.2; }
 .dd-solovivo b { font-size: 13px; color: var(--navy); }
 .dd-solovivo small { font-size: 11.5px; color: var(--muted); }
+
+/* QR flotante persistente sobre los iframes (también en pantalla completa).
+   Oculto con fundido mientras el QR grande de la cabecera está a la vista; esquina elegible; minimizable a una pastilla. */
+.dd-qrf { --dd-qrf: 180px; position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 6px; width: calc(var(--dd-qrf) + 24px); padding: 8px 12px 12px; background: #fff; border: 3px solid var(--yellow, #ffcc00); border-radius: var(--radius, 12px); box-shadow: 0 14px 34px rgba(16,36,72,.28); cursor: grab; touch-action: none; user-select: none;
+  opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .25s ease, transform .25s ease, visibility 0s linear .25s; }
+.dd-qrf.on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s ease, transform .25s ease, visibility 0s; }
+.dd-qrf.arrastrando { cursor: grabbing; transition: none; box-shadow: 0 20px 44px rgba(16,36,72,.36); }
+.dd-qrf.br { right: 12px; bottom: 12px; }
+.dd-qrf.bl { left: 12px; bottom: 12px; }
+.dd-qrf.tr { right: 12px; top: 30px; }
+.dd-qrf.tl { left: 12px; top: 30px; }
+.dd-qrf-bar { display: flex; align-items: center; gap: 4px; }
+.dd-qrf-bar b { flex: 1; color: var(--navy); font-size: 15px; font-weight: 800; line-height: 1.1; }
+.dd-qrf-bar button { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--surface-2, #eef2f8); color: var(--navy); cursor: pointer; }
+.dd-qrf-bar button:hover { background: var(--navy-50, #e3ebf7); }
+.dd-qrf button:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.dd-qrf-img { width: var(--dd-qrf); }
+/* minimizado: solo una pastilla «QR» */
+.dd-qrf.min { width: auto; padding: 0; border-width: 2px; border-radius: 999px; }
+.dd-qrf-pill { display: inline-flex; align-items: center; gap: 6px; border: 0; background: #fff; color: var(--navy); font-weight: 800; font-size: 14px; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+/* pantalla completa: proporcional al alto de la pantalla; las esquinas superiores bajan para no tapar «Salir» */
+.dd-zona:fullscreen .dd-qrf { --dd-qrf: 18vh; }
+.dd-zona:fullscreen .dd-qrf-bar b { font-size: max(15px, 1.9vh); }
+.dd-zona:fullscreen .dd-qrf.br { right: 20px; bottom: 16px; }
+.dd-zona:fullscreen .dd-qrf.bl { left: 20px; bottom: 16px; }
+.dd-zona:fullscreen .dd-qrf.tr { right: 20px; top: 48px; }
+.dd-zona:fullscreen .dd-qrf.tl { left: 20px; top: 48px; }
+@media (max-width: 900px) {
+  .dd-qrf { --dd-qrf: 112px; padding: 6px 8px 8px; }
+  .dd-qrf-bar b { font-size: 12.5px; }
+  .dd-qrf-bar button { width: 24px; height: 24px; }
+  .dd-qrf.br, .dd-qrf.bl { bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .dd-qrf, .dd-qrf.on { transform: none; transition: visibility 0s; } }

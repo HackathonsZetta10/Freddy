@@ -101,6 +101,8 @@ function useTeclado(pos: Pos, ir: (p: Pos | null) => void, extra: Record<string,
   ref.current = { pos, ir, extra }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ya atendida por un componente de la diapositiva (p. ej. el espacio pausa el anuncio de la 2)
+      if (e.defaultPrevented) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
@@ -227,7 +229,7 @@ function Lienzo({ pos, activa, animar, onClick }: { pos: Pos; activa: boolean; a
                 {s.contenido({ paso: pos.p, activa })}
               </motion.div>
             </AnimatePresence>
-            <Ruta d={pos.d} claro={s.tema === 'clara'} />
+            {!s.sinPie && <Ruta d={pos.d} claro={s.tema === 'clara'} />}
           </div>
         </div>
       )}
@@ -279,7 +281,7 @@ function VistaPrincipal() {
     <div ref={raiz} className="pr-raiz" tabIndex={-1} aria-roledescription="presentación" aria-label={`Diapositiva ${pos.d + 1} de ${TOTAL}: ${s.titulo}`}>
       <Lienzo pos={pos} activa animar onClick={alClic} />
       <div className={`pr-ayuda${ayuda ? '' : ' oculta'}`} aria-hidden>
-        → / espacio: avanzar · ← retroceder · F pantalla completa · N notas · P vista del orador
+        → / espacio: avanzar (en el anuncio, espacio pausa) · ← retroceder · F pantalla completa · N notas · P vista del orador
       </div>
       {notas && (
         <aside className="pr-notas-over" aria-label="Notas del orador">
@@ -347,7 +349,7 @@ function VistaOrador() {
           <span className={`pr-crono${tarde ? ' tarde' : ''}`} aria-live="off">
             {mmss(transcurrido)}
             <small>
-              objetivo {s.tiempo} · total 15:00
+              objetivo {s.tiempo} · total {DIAPOSITIVAS[TOTAL - 1].tiempo.split('–')[1] ?? '16:00'}
             </small>
           </span>
           <button type="button" onClick={pausar}>
