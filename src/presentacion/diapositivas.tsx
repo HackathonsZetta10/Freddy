@@ -2,7 +2,7 @@
 // Reglas: una idea por diapositiva; todas las cifras salen de src/data/*.ts, de las páginas de la web o del prototipo (src/proto).
 // El pie de cada diapositiva solo lleva el enlace «Más en …» a la web. Las cifras futuras se rotulan como objetivo o ejemplo.
 // Las diapositivas de marketing viven en ./marketing (DIAPOS_MARKETING) y se insertan tras la pregunta de marketing.
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
@@ -363,58 +363,134 @@ function BarrasObjetivo({ paso }: { paso: number }) {
   )
 }
 
-/** Director de líneas · embarque: línea de tiempo de la travesía (minutos). */
+/** Franjas del inicio de la travesía que la barra dedica a los pre-pedidos (solo dibujo: no se rotula ninguna cifra) */
+const FRANJAS_PREPEDIDO = 2
+
+/**
+ * Director de líneas · embarque: línea de tiempo de la travesía (minutos) con dos tramos, ANTES del embarque y
+ * DURANTE el trayecto, y dos carriles que se solapan en el tiempo: «Pedidos que entran» (amarillo) y «Barra prepara
+ * y entrega» (franjas azules). Pasos: 0 eje y tramos · 1 pedidos que entran · 2 barra y flechas · 3 cierre.
+ */
 function LineaTravesia({ paso }: { paso: number }) {
+  const uid = useId().replace(/:/g, '')
   const D = totales.duracionMin // 80
-  const ANTES = 30
+  const ANTES = 30 // ancho del tramo «antes» en minutos de dibujo (no se rotula)
   const x = (m: number) => 60 + ((m + ANTES) / (D + ANTES)) * 1560
   const cierre = D - PROTO.cierreAntesLlegada // 60
   const nFranjas = cierre / PROTO.franjaMin // 12
   const fw = x(PROTO.franjaMin) - x(0)
+  const centroFranja = (i: number) => x(i * PROTO.franjaMin) + fw / 2
+  const centroAntes = (x(-ANTES) + x(0) - 10) / 2
+  const centroDurante = (x(0) + x(D)) / 2
   const ver = (n: number) => ({ opacity: paso >= n ? 1 : 0, transition: 'opacity .5s' })
+  const P = { y: 150, h: 56 } // carril «Pedidos que entran»
+  const B = { y: 286, h: 56 } // carril «Barra prepara y entrega»
+  const EJE = 448
+  // Flechas de los pedidos nuevos (a bordo) hacia franjas posteriores a las de los pre-pedidos
+  const nuevas = [4, 7, 10].filter((i) => i < nFranjas)
+  const flecha = `url(#${uid}f)`
   return (
-    <svg className="pr-travesia" viewBox="0 0 1680 330" role="img" aria-label="Línea de tiempo de la travesía: pedido antes de embarcar, franjas a bordo y cierre 20 minutos antes de atracar">
-      <line x1={x(-ANTES)} y1={190} x2={x(D)} y2={190} stroke="#cfd6e4" strokeWidth={6} strokeLinecap="round" />
-      {/* Pedido antes de embarcar */}
+    <svg
+      className="pr-travesia amplia"
+      viewBox="0 0 1680 540"
+      role="img"
+      aria-label={`Línea de tiempo de la travesía: se pide antes del embarque y durante el trayecto, hasta ${PROTO.cierreAntesLlegada} minutos antes de atracar; la barra prepara los pre-pedidos mientras recibe pedidos nuevos`}
+    >
+      <defs>
+        <marker id={`${uid}f`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 Z" fill={C.navy} />
+        </marker>
+      </defs>
+
+      {/* Tramos: ANTES del embarque / DURANTE el trayecto (siempre visibles) */}
+      <text x={centroAntes} y={32} textAnchor="middle" className="t1">
+        <tspan className="may">ANTES</tspan> del embarque
+      </text>
+      <text x={centroAntes} y={68} textAnchor="middle" className="t3">
+        desde casa o el puerto
+      </text>
+      <text x={centroDurante} y={32} textAnchor="middle" className="t1">
+        <tspan className="may">DURANTE</tspan> el trayecto
+      </text>
+      <text x={centroDurante} y={68} textAnchor="middle" className="t3">
+        a bordo, desde que zarpa
+      </text>
+      <path d={`M${x(-ANTES)} 98 V86 H${x(0) - 10} V98`} fill="none" stroke={C.navy} strokeWidth={3} />
+      <path d={`M${x(0) + 10} 98 V86 H${x(D)} V98`} fill="none" stroke={C.navy} strokeWidth={3} />
+      {/* Separación de tramos: la zarpada */}
+      <line x1={x(0)} y1={86} x2={x(0)} y2={EJE} stroke={C.navy} strokeWidth={3} strokeDasharray="6 8" opacity={0.5} />
+
+      {/* Carril 1 · Pedidos que entran: antes (amarillo claro) y durante (franja amarilla hasta el cierre) */}
       <g style={ver(1)}>
-        <rect x={x(-ANTES)} y={168} width={x(0) - x(-ANTES) - 8} height={44} rx={10} fill="#fff4c2" stroke={C.yellow} strokeWidth={3} />
-        <text x={(x(-ANTES) + x(0)) / 2} y={140} textAnchor="middle" className="t1">
-          Pedido antes de embarcar
+        <text x={x(-ANTES)} y={P.y - 16} className="t4">
+          PEDIDOS QUE ENTRAN
+        </text>
+        <rect x={x(-ANTES)} y={P.y} width={x(0) - x(-ANTES) - 10} height={P.h} rx={10} fill="#fff4c2" stroke={C.yellow} strokeWidth={3} />
+        <text x={centroAntes} y={P.y + 38} textAnchor="middle" className="t2">
+          Pre-pedidos
+        </text>
+        <rect x={x(0) + 10} y={P.y} width={x(cierre) - x(0) - 14} height={P.h} rx={10} fill={C.yellow} />
+        <text x={(x(0) + x(cierre)) / 2 + 3} y={P.y + 38} textAnchor="middle" className="t2">
+          Pedidos nuevos a bordo
         </text>
       </g>
-      {/* Franjas a bordo */}
-      <g style={ver(1)}>
-        {Array.from({ length: nFranjas }, (_, i) => (
-          <rect key={i} x={x(i * PROTO.franjaMin) + 3} y={168} width={fw - 6} height={44} rx={6} fill={i % 2 ? '#5576ad' : C.navy} />
-        ))}
-        <text x={(x(0) + x(cierre)) / 2} y={140} textAnchor="middle" className="t1">
-          Franjas de {PROTO.franjaMin} min a bordo
-        </text>
-        <text x={(x(0) + x(cierre)) / 2} y={262} textAnchor="middle" className="t2">
-          Recogida en barra con QR, sin cola
-        </text>
-      </g>
-      {/* Cierre anticipado */}
+
+      {/* Carril 2 · Barra prepara y entrega: franjas de PROTO.franjaMin; las primeras llevan los pre-pedidos (borde amarillo claro) */}
       <g style={ver(2)}>
-        <rect x={x(cierre) + 4} y={168} width={x(D) - x(cierre) - 4} height={44} rx={6} fill="#fde3d3" stroke={C.naranja} strokeWidth={3} strokeDasharray="8 6" />
-        <line x1={x(cierre)} y1={156} x2={x(cierre)} y2={226} stroke={C.naranja} strokeWidth={5} />
-        <text x={x(D)} y={84} textAnchor="end" className="t1 nar">
-          Cierre de pedidos
+        <text x={x(-ANTES)} y={B.y + 22} className="t4">
+          BARRA
         </text>
-        <text x={x(D)} y={140} textAnchor="end" className="t3 nar">
-          {PROTO.cierreAntesLlegada} min antes de atracar
+        <text x={x(-ANTES)} y={B.y + 52} className="t4">
+          PREPARA Y ENTREGA
         </text>
-        <text x={x(D)} y={310} textAnchor="end" className="t3">
+        {Array.from({ length: nFranjas }, (_, i) => (
+          <rect key={i} x={x(i * PROTO.franjaMin) + 3} y={B.y} width={fw - 6} height={B.h} rx={6} fill={i % 2 ? '#5576ad' : C.navy} />
+        ))}
+        {Array.from({ length: Math.min(FRANJAS_PREPEDIDO, nFranjas) }, (_, i) => (
+          <rect key={i} x={x(i * PROTO.franjaMin) + 3} y={B.y} width={fw - 6} height={12} rx={5} fill="#fff4c2" stroke={C.yellow} strokeWidth={2} />
+        ))}
+        {/* Flechas: los pre-pedidos (curva) van a las primeras franjas; los nuevos (rectas), a las siguientes */}
+        <path
+          d={`M${x(0) - 80} ${P.y + P.h + 6} C${x(0) - 80} ${B.y - 10}, ${centroFranja(0)} ${P.y + P.h + 20}, ${centroFranja(0)} ${B.y - 10}`}
+          fill="none"
+          stroke={C.navy}
+          strokeWidth={4}
+          markerEnd={flecha}
+        />
+        {nuevas.map((i) => (
+          <line key={i} x1={centroFranja(i)} y1={P.y + P.h + 8} x2={centroFranja(i)} y2={B.y - 10} stroke={C.navy} strokeWidth={4} markerEnd={flecha} />
+        ))}
+        <text x={(x(0) + x(cierre)) / 2} y={B.y + B.h + 42} textAnchor="middle" className="t2">
+          Prepara los pre-pedidos mientras recibe nuevos
+        </text>
+        <text x={(x(0) + x(cierre)) / 2} y={B.y + B.h + 78} textAnchor="middle" className="t3">
+          Franjas de {PROTO.franjaMin} min · recogida en barra con QR, sin cola
+        </text>
+      </g>
+
+      {/* Cierre anticipado */}
+      <g style={ver(3)}>
+        <rect x={x(cierre) + 4} y={P.y} width={x(D) - x(cierre) - 4} height={P.h} rx={10} fill="#fde3d3" stroke={C.naranja} strokeWidth={3} strokeDasharray="8 6" />
+        <text x={(x(cierre) + x(D)) / 2 + 2} y={P.y + 38} textAnchor="middle" className="t2 nar">
+          Cerrado
+        </text>
+        <line x1={x(cierre)} y1={P.y - 8} x2={x(cierre)} y2={EJE + 14} stroke={C.naranja} strokeWidth={5} />
+        <text x={x(D)} y={P.y - 16} textAnchor="end" className="t2 nar">
+          Cierre de pedidos: {PROTO.cierreAntesLlegada} min antes de atracar
+        </text>
+        <text x={x(D)} y={534} textAnchor="end" className="t3">
           Nada pendiente al desembarcar
         </text>
       </g>
-      {/* Zarpa y atraca (siempre visibles) */}
-      <line x1={x(0)} y1={160} x2={x(0)} y2={220} stroke={C.navy} strokeWidth={5} />
-      <circle cx={x(D)} cy={190} r={13} fill={C.navy} />
-      <text x={x(0)} y={310} textAnchor="middle" className="t3">
+
+      {/* Eje: zarpa y atraca (siempre visibles) */}
+      <line x1={x(-ANTES)} y1={EJE} x2={x(D)} y2={EJE} stroke="#cfd6e4" strokeWidth={6} strokeLinecap="round" />
+      <line x1={x(0)} y1={EJE - 18} x2={x(0)} y2={EJE + 18} stroke={C.navy} strokeWidth={5} />
+      <circle cx={x(D)} cy={EJE} r={13} fill={C.navy} />
+      <text x={x(0)} y={EJE + 50} textAnchor="middle" className="t3">
         Zarpa · minuto 0
       </text>
-      <text x={x(D)} y={262} textAnchor="end" className="t2">
+      <text x={x(D)} y={EJE + 50} textAnchor="end" className="t2">
         Atraca · minuto {D}
       </text>
     </svg>
@@ -652,8 +728,8 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           {(
             [
               ['phone', 'Pasajero', 'Pide sin levantarte y recoge sin cola', 'amarilla'],
-              ['food', 'Barra', 'Recibe los pedidos ordenados por franja', 'navy'],
-              ['trend', 'Manager', 'Ve el barco en vivo y decide con datos', 'naranja'],
+              ['food', 'Barra', 'Recibe los pedidos ordenados por franjas', 'navy'],
+              ['trend', 'Manager', 'Gestiona el barco con datos en tiempo real', 'naranja'],
             ] as const
           ).map(([ico, t, frase, f], i) => (
             <Entra i={i} key={t}>
@@ -765,7 +841,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           <Revela ver={paso >= 2}>
             <div className="pr-tarjeta f-navy pr-idea">
               <div className="sub">2</div>
-              <h3>A otros ya les funciona</h3>
+              <h3>En otras industrias ya funciona</h3>
               <div className="cifra">
                 +42<small> %</small>
               </div>
@@ -810,16 +886,16 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     pasos: 1,
     tiempo: '4:25–5:05',
     notas: [
-      'GIRO. Bajad el ritmo. «Hoy no les vamos a hablar de pasajeros.» Pausa de dos segundos. «Les vamos a hablar de ustedes.»',
+      'GIRO. Bajad el ritmo. «Hoy no vamos a hablar sobre pasajeros.» Pausa de dos segundos. «Hoy vamos a centrarnos en ustedes.»',
       '(clic) Nombrad cada perfil mirando a esa persona o a ese grupo, uno a uno: «Director de líneas… directora de personas… servicios a bordo… marketing… y equipo de selección.»',
-      'Leed en voz alta la línea pequeña, sin prisa, mirando a la sala: «Se lo decimos claro: esto es lo que imaginamos que se preguntarán. Lo hemos sacado de lo que publican, pero no los conocemos. Si no acertamos, corríjannos.» Decirlo rompe la cuarta pared: deja de ser un pitch y pasa a ser una conversación.',
+      'Leed en voz alta la línea pequeña, sin prisa, mirando a la sala: «Anticipamos las preguntas clave que creemos que tienen, y queremos escuchar sus dudas e impresiones. Si no acertamos, corríjannos.» Decirlo rompe la cuarta pared: deja de ser un pitch y pasa a ser una conversación.',
       '«Vamos a contestarlas una a una, con datos. Y si su pregunta es otra, nos la hacen en el Demo Day.»',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-giro">
         <Rotulo>Un cambio de planes</Rotulo>
         <h1 className="pr-h1">
-          Hoy no les vamos a hablar de pasajeros. <em>Les vamos a hablar de ustedes.</em>
+          Hoy no vamos a hablar sobre pasajeros. <em>Hoy vamos a centrarnos en ustedes.</em>
         </h1>
         <Revela ver={paso >= 1}>
           <div className="pr-tarjetas pr-perfiles">
@@ -829,7 +905,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
               </Tarjeta>
             ))}
           </div>
-          <p className="pr-honesta">Lo que imaginamos que se preguntarán. Si no acertamos, corríjannos.</p>
+          <p className="pr-honesta">Anticipamos preguntas clave y escuchamos sus dudas e impresiones.</p>
         </Revela>
       </div>
     ),
@@ -849,7 +925,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     contenido: () => (
       <SoloPregunta
         perfil="el director de líneas"
-        pregunta={`¿Cuánto sube el ticket medio en ${totales.duracionMin} minutos y qué le pasa al embarque?`}
+        pregunta={`¿Cuánto sube el ticket medio y qué le pasa al embarque?`}
         pie={<Mas to="/simulador">Evidencia › Simulador</Mas>}
       >
         <div className="pr-indice">
@@ -917,11 +993,12 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     id: 'lineas-embarque',
     titulo: 'Líneas · 0 cambios en el embarque',
     tema: 'clara',
-    pasos: 2,
+    pasos: 3,
     tiempo: '6:25–7:05',
     notas: [
-      '«¿Y el embarque? No se toca.» Señalad la línea: zarpa a la izquierda, atraca a la derecha.',
-      `(clic) «Se puede pedir antes de embarcar, desde casa o la terminal, y a bordo, por franjas de ${PROTO.franjaMin} minutos. Se recoge en barra con un QR, sin cola.»`,
+      '«¿Y el embarque? No se toca.» Señalad la línea: a la izquierda, ANTES del embarque; la raya discontinua es la zarpada; a la derecha, DURANTE el trayecto, hasta que atraca.',
+      '(clic) «Se puede pedir en los dos tramos: ANTES, desde casa o desde el puerto, y DURANTE el trayecto, ya a bordo. Esta franja amarilla son los pedidos que siguen entrando mientras navegan.»',
+      `(clic) «Abajo, la cafetería. Al zarpar ya tiene los pre-pedidos: los prepara para las primeras franjas de ${PROTO.franjaMin} minutos y, al mismo tiempo, le entran los pedidos nuevos, que van a las franjas siguientes. Los dos flujos se solapan, sin colas: cada pasajero recoge en barra con su QR.» Señalad las flechas: la curva es la de los pre-pedidos; las rectas, las de los nuevos.`,
       `(clic) «Y los pedidos se cierran ${PROTO.cierreAntesLlegada} minutos antes de atracar. Nada queda pendiente al desembarcar: la rotación del barco no cambia.» Así está configurado en el prototipo.`,
       'Remate (solo de palabra): «Desde mayo tienen competencia en Tenerife–Gran Canaria. Esto es un diferencial de experiencia que hoy no tiene nadie en la ruta.»',
     ],
@@ -932,7 +1009,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           <em>0 cambios</em> en el embarque
         </h2>
         <LineaTravesia paso={paso} />
-        <Revela ver={paso >= 2} className="pr-lema">
+        <Revela ver={paso >= 3} className="pr-lema">
           La rotación del barco no cambia.
         </Revela>
         <Pie>
@@ -994,7 +1071,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
       'DIRECTORA DE PERSONAS. Cambiad de orador si lo tenéis pactado; mirad a la directora.',
       'Interacción pactada: «Si mañana le dijeran a la tripulación del Bajamar "llega una app", ¿qué cara pondrían?» Dejad que conteste o que sonría. «Exacto. Por eso empezamos por ellos.»',
       '(clic) «Lo primero: no cambia ninguna función. El camarero sigue preparando y atendiendo como hoy. Lo único que cambia es por dónde entra el pedido: por la tablet de barra en lugar de por el mostrador, ya ordenado por franjas.»',
-      '«Y no es algo nuevo para ellos. Quien trabaja en restauración ya conoce el Click & Collect: la comida a domicilio, las cadenas de café… La curva de aprendizaje es corta.»',
+      '«Y no es algo nuevo para ellos. Quien trabaja en restauración ya conoce el Click & Collect: la comida a domicilio, las cadenas de comida rápida… La curva de aprendizaje es corta.»',
       '«Y la barra manda: si hay pico, pausa los pedidos de la app con un toque. Y si se acaba algo, lo marca como agotado igual de rápido. Las dos cosas ya funcionan en el prototipo.»',
       'Remate, mirando a la directora: «Cualquier cambio de funciones lo hablaríamos con la representación de los trabajadores desde el primer día, como marca su convenio.» Queremos que la tripulación lo vea como un apoyo, no como un control.',
     ],
@@ -1010,10 +1087,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
             <p>El camarero sigue preparando y atendiendo. Solo cambia por dónde entra el pedido: la tablet de barra, no el mostrador.</p>
           </Tarjeta>
           <Tarjeta franja="navy" titulo="Ya lo conocen" dato="Curva corta">
-            <p>El Click &amp; Collect no es nuevo: la comida a domicilio y las cadenas de café ya lo usan.</p>
+            <p>El Click &amp; Collect no es nuevo: la comida a domicilio y las cadenas de comida rápida ya lo usan.</p>
           </Tarjeta>
           <Tarjeta franja="naranja" titulo="La barra manda" dato="1 toque">
-            <p>para pausar los pedidos de la app si hay pico, o para marcar un agotado.</p>
+            <p>Para pausar los pedidos de la app si hay pico, o para marcar un agotado.</p>
           </Tarjeta>
         </div>
       </Perfil>
@@ -1070,7 +1147,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           </div>
         </div>
         <p className="pr-agora-lema">
-          Entra en su caja: <em>Ágora manda.</em>
+          <em>Ágora</em> coge prioridad y <em>FredOnBoard</em> se adapta.
         </p>
       </Perfil>
     ),

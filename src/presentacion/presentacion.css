@@ -164,6 +164,11 @@
 .pr-travesia .t2 { font-size: 28px; font-weight: 700; fill: var(--navy); }
 .pr-travesia .t3 { font-size: 26px; font-weight: 600; fill: var(--muted); }
 .pr-travesia .nar { fill: var(--pr-naranja); }
+/* Versión ampliada (antes y durante el trayecto, con el carril de la barra) */
+.pr-travesia.amplia { margin-top: 26px; }
+.pr-travesia .t4 { font-size: 22px; font-weight: 700; letter-spacing: .14em; fill: var(--muted); }
+.pr-travesia .may { font-weight: 800; }
+.pr-travesia.amplia + .pr-lema { margin-top: 14px; }
 .pr-lema { font-size: 52px; font-weight: 800; color: var(--navy); margin-top: 30px; }
 
 /* Líneas · flota por oleadas */

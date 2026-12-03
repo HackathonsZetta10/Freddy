@@ -292,12 +292,12 @@
   color: #fff;
   font-size: 17px;
 }
-.m3-billete-cab span { color: #ffcc00; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.m3-billete-cab span { color: #ffcc00; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
 .m3-billete-ruta { display: flex; align-items: center; gap: 26px; padding: 18px 22px 8px; }
 .m3-billete-ruta div { display: flex; flex-direction: column; }
 .m3-billete-ruta small,
-.m3-billete-pie small { font-size: 11px; color: #6b7a96; text-transform: uppercase; letter-spacing: 0.08em; }
-.m3-billete-ruta b { font-size: 46px; line-height: 1.05; letter-spacing: 0.02em; }
+.m3-billete-pie small { font-size: 11px; font-weight: 700; color: #6b7a96; text-transform: uppercase; letter-spacing: 0.12em; }
+.m3-billete-ruta b { font-size: 46px; font-weight: 800; line-height: 1.05; letter-spacing: 0.02em; }
 .m3-billete-ruta span { font-size: 13px; color: #33476b; }
 .m3-billete-ruta i { font-style: normal; font-size: 34px; color: #ffcc00; }
 .m3-billete-pie {
@@ -370,14 +370,14 @@
   text-align: center;
   will-change: transform;
 }
+/* Tipografía de la presentación y de la web: Open Sans (heredada de .am-raiz); titular en 800 como .pr-h1 */
 .m3-apertura h2 {
   margin: 0;
-  font-family: Georgia, 'Times New Roman', 'Liberation Serif', serif;
   color: #fff;
   font-size: 132px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.01em;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
   text-shadow: 0 6px 40px rgba(0, 0, 0, 0.55);
 }
 .m3-apertura i {
@@ -388,12 +388,12 @@
   background: rgba(255, 204, 0, 0.9);
   transform-origin: 50% 50%;
 }
+/* Rótulo pequeño en mayúsculas espaciadas, como .pr-rotulo */
 .m3-apertura p {
   margin: 34px 0 0;
-  font-family: 'Open Sans', system-ui, sans-serif;
   font-size: 30px;
-  font-weight: 600;
-  letter-spacing: 0.42em;
+  font-weight: 700;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.86);
   text-shadow: 0 2px 20px rgba(0, 0, 0, 0.6);
@@ -788,8 +788,8 @@
   align-items: center;
   gap: 14px;
   font-size: 26px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 700;
+  letter-spacing: 0.22em;
   color: #ffcc00;
 }
 .m3-rotulo small i { display: block; width: 56px; height: 4px; border-radius: 2px; background: #ffcc00; transform-origin: 0 50%; }
@@ -797,16 +797,16 @@
   margin: 18px 0 0;
   font-size: 88px;
   font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.025em;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
   color: #fff;
   text-shadow: 0 4px 30px rgba(3, 12, 35, 0.5);
 }
 .m3-rotulo p {
   margin: 22px 0 0;
   font-size: 32px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.85);
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.9);
   text-shadow: 0 2px 16px rgba(3, 12, 35, 0.6);
 }
 
@@ -897,7 +897,7 @@
 .ap-pasos { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #9aa7bd; }
 .ap-pasos .on { color: #0b3478; }
 .ap-ruta { margin-top: 6px; padding: 16px; border-radius: 20px; background: #0b3478; color: #fff; }
-.ap-ruta-tit { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.7; }
+.ap-ruta-tit { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
 .ap-ruta-linea { position: relative; margin: 22px 10px 14px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
 .ap-ruta-hecho { position: absolute; inset: 0; border-radius: 2px; background: #ffcc00; transform-origin: 0 50%; }
 .ap-ruta-barco {
@@ -922,7 +922,7 @@
   text-align: center;
 }
 .ap-bl-fecha { margin-top: 78px; font-size: 17px; font-weight: 600; opacity: 0.85; }
-.ap-bl-hora { margin-top: 2px; font-size: 96px; font-weight: 300; letter-spacing: -0.03em; line-height: 1; }
+.ap-bl-hora { margin-top: 2px; font-size: 96px; font-weight: 400; letter-spacing: -0.03em; line-height: 1; }
 .ap-noti {
   position: absolute;
   left: 12px;
@@ -1037,7 +1037,7 @@
   background: #ffcc00;
   transform-origin: 0 50%;
 }
-.m3-cierre-claim { margin-top: 74px; font-size: 62px; font-weight: 700; color: #fff; }
+.m3-cierre-claim { margin-top: 74px; font-size: 62px; font-weight: 800; letter-spacing: -0.01em; color: #fff; }
 .m3-cierre-claim em { font-style: normal; color: #ffcc00; }
 .m3-cierre-logos { margin-top: 70px; display: flex; align-items: center; gap: 60px; }
 .m3-logo-caja { display: block; padding: 18px 28px; border-radius: 18px; background: #fff; }
@@ -1156,7 +1156,7 @@
 }
 .sl-tarjeta-cab { display: flex; align-items: center; gap: 16px; }
 .sl-tarjeta-cab svg { flex: none; }
-.sl-tarjeta-cab small { display: block; font-size: 14px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #5a6b88; }
+.sl-tarjeta-cab small { display: block; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #5a6b88; }
 .sl-tarjeta-cab b { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
 .sl-tarjeta-cab span { display: block; margin-top: 2px; font-size: 16px; color: #5a6b88; }
 .sl-tarjeta-pico {
@@ -1199,9 +1199,9 @@
 .br-pedidos-cab { display: flex; justify-content: space-between; align-items: baseline; }
 .br-pedidos-cab b { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
 .br-pedidos-cab em { font-style: normal; color: #ffcc00; }
-.br-pedidos-cab span { font-size: 18px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+.br-pedidos-cab span { font-size: 18px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
 .br-pedidos-cols { flex: 1; display: grid; grid-template-columns: 1fr 1.3fr; gap: 22px; }
-.br-pedidos-cols small { display: block; margin-bottom: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.6; }
+.br-pedidos-cols small { display: block; margin-bottom: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; }
 .br-pedidos-cols span { display: block; font-size: 34px; font-weight: 800; line-height: 1.3; opacity: 0.45; }
 .br-b27 {
   position: relative;

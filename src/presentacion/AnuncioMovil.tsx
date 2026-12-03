@@ -1909,10 +1909,10 @@ function IlustracionPost({ tipo, variante }: { tipo: TipoPost; variante: number 
     cuerpo = (
       <>
         <rect width="100" height="100" fill="#2f5d50" />
-        <text x="50" y="31" textAnchor="middle" fontSize="22" fontFamily="Georgia, serif" fill="#ffcc6b">
+        <text x="50" y="31" textAnchor="middle" fontSize="22" fontWeight="800" fill="#ffcc6b">
           {'“'}
         </text>
-        <g fontFamily="Georgia, 'Times New Roman', serif" fontSize="8.4" fill="#fff" textAnchor="middle">
+        <g fontSize="7.6" fontWeight="700" fill="#fff" textAnchor="middle">
           <text x="50" y="42">Que el café sea</text>
           <text x="50" y="53">fuerte y el lunes,</text>
           <text x="50" y="64">corto.</text>
@@ -2610,7 +2610,7 @@ function Ferry() {
       <path d="M18 112 L594 112 L572 146 L44 146 Z" fill="#f4f7fc" />
       <path d="M22 118 L590 118 L586 124 L26 124 Z" fill={AMARILLO} />
       <path d="M28 126 L586 126 L572 146 L44 146 Z" fill={NAVY} />
-      <text x="300" y="141" fontSize="13" fontWeight="800" fill="#fff" textAnchor="middle" letterSpacing="3">
+      <text x="300" y="141" fontSize="13" fontWeight="700" fill="#fff" textAnchor="middle" letterSpacing="2.9">
         BAJAMAR EXPRESS
       </text>
       {/* hueco entre cascos del catamarán */}
@@ -3065,7 +3065,7 @@ function BarraDibujo() {
         <rect x="80" y="-40" width="3" height="40" fill="#8a9bb8" />
         <rect x="497" y="-40" width="3" height="40" fill="#8a9bb8" />
         <rect width="580" height="110" rx="18" fill={AMARILLO} />
-        <text x="290" y="40" fontSize="20" fontWeight="700" letterSpacing="3.6" fill={NAVY} textAnchor="middle">
+        <text x="290" y="40" fontSize="20" fontWeight="700" letterSpacing="4.4" fill={NAVY} textAnchor="middle">
           RECOGIDA
         </text>
         <text x="290" y="90" fontSize="48" fontWeight="800" fill={NAVY} textAnchor="middle" letterSpacing="-1">
