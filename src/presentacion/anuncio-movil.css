@@ -393,8 +393,11 @@
   text-shadow: 0 2px 20px rgba(0, 0, 0, 0.6);
 }
 
-/* Réplicas planas de los zooms: solo esta capa cambia de escala (desde el centro del lienzo) */
-.m3-zoom { transform-origin: 960px 540px; will-change: transform; }
+/* Réplicas planas de los zooms: el contenido se pinta a su tamaño final con `zoom` (.m3-hd-in) y la capa
+   se anima con escala ≤ 1 desde la esquina (ver transformHD). Se pre-pinta a escala 1 antes de verse,
+   así su `will-change` fija la resolución completa y el zoom solo reduce. */
+.m3-hd { transform-origin: 0 0; will-change: transform; }
+.m3-hd-in { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .m3-movil-plano {
   position: absolute;
   left: 760px;
@@ -489,7 +492,7 @@
   border-bottom: 1px solid #eef0f4;
   overflow: hidden;
 }
-.fd-historia { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.fd-historia { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 62px; }
 .fd-historia i {
   display: block;
   width: 62px;
@@ -499,15 +502,30 @@
   border-radius: 50%;
   background: linear-gradient(45deg, #ffcc00, #f58529 45%, #dd2a7b);
 }
-.fd-historia img {
+.fd-historia.propia i { background: #e3e8ef; }
+.fd-historia em {
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
-  border: 2.5px solid #fff;
   box-sizing: border-box;
-  object-fit: cover;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-style: normal;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
-.fd-historia b { display: block; height: 6px; border-radius: 3px; background: #d5dbe5; }
+.fd-historia span {
+  max-width: 66px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: #33415c;
+}
 .fd-post { margin-bottom: 10px; }
 .fd-post-cab {
   height: 56px;
@@ -517,22 +535,25 @@
   align-items: center;
   gap: 10px;
 }
-.fd-post-cab > i { display: block; width: 34px; height: 34px; border-radius: 50%; }
-.fd-post-cab span { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-.fd-post-cab b { display: block; height: 9px; border-radius: 5px; background: #d5dbe5; }
-.fd-post-cab s { display: block; height: 7px; border-radius: 4px; background: #e7ebf1; }
+.fd-post-cab > i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 800;
+}
+.fd-post-cab span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.fd-post-cab b { font-size: 13.5px; font-weight: 700; color: #0d1b33; }
+.fd-post-cab small { font-size: 11px; color: #5d6a80; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fd-post-cab em,
 .fd-ad-cab em { font-style: normal; font-weight: 800; color: #8b95a7; letter-spacing: 0.05em; }
 .fd-post-img { position: relative; overflow: hidden; background: #dfe6f1; }
-.fd-post-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* Velo sobre las fotos del feed (sustituye al antiguo filter: blur, que se recalculaba en cada fotograma):
-   las apaga para que no compitan con el anuncio. */
-.fd-post-img::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(232, 238, 247, 0.5), rgba(214, 224, 238, 0.42));
-}
+/* Publicaciones dibujadas en SVG (sin imágenes ni filtros): cubren el hueco recortando los bordes */
+.fd-ilus { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .fd-post-acc {
   height: 46px;
   box-sizing: border-box;
@@ -544,13 +565,18 @@
 .fd-post-txt {
   height: 50px;
   box-sizing: border-box;
-  padding: 2px 12px 0;
+  padding: 0 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 3px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #0d1b33;
 }
-.fd-post-txt b { display: block; height: 8px; border-radius: 4px; background: #c9d1de; }
-.fd-post-txt s { display: block; height: 7px; border-radius: 4px; background: #e3e8ef; }
+.fd-post-txt > b { font-weight: 700; }
+.fd-post-txt > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fd-post-txt > span b { font-weight: 700; }
 
 /* Anuncio */
 .fd-ad { margin-bottom: 10px; background: #fff; }
@@ -600,14 +626,15 @@
   box-shadow: 0 4px 12px rgba(7, 28, 69, 0.25);
 }
 .fd-onda {
+  /* tamaño final (80 px × 2,6, mismo centro): la onda crece hasta escala 1 */
   position: absolute;
-  left: 256px;
-  top: -8px;
-  width: 80px;
-  height: 80px;
+  left: 192px;
+  top: -72px;
+  width: 208px;
+  height: 208px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 3px solid rgba(11, 52, 120, 0.7);
+  border: 7.8px solid rgba(11, 52, 120, 0.7);
   pointer-events: none;
 }
 .fd-nav {
@@ -710,16 +737,29 @@
   pointer-events: none;
 }
 .m3-halo {
+  /* Tamaño final (×1,4 del marco del móvil, centrado en 1360, 540): la animación crece hasta escala 1 */
   position: absolute;
-  left: 1130px;
-  top: 110px;
-  width: 460px;
-  height: 860px;
+  left: 1038px;
+  top: -62px;
+  width: 644px;
+  height: 1204px;
   box-sizing: border-box;
-  border-radius: 90px;
-  border: 4px solid #ffcc00;
+  border-radius: 126px;
+  border: 5.6px solid #ffcc00;
   pointer-events: none;
 }
+/* Velo blanco cálido de las transiciones mar → interior: un plano liso con bordes suaves que barre */
+.m3-velo {
+  position: absolute;
+  left: -300px;
+  top: 0;
+  width: 2520px;
+  height: 1080px;
+  background: linear-gradient(90deg, rgba(255, 243, 222, 0) 0, #fff3de 300px, #fff3de 2220px, rgba(255, 243, 222, 0) 100%);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.m3-destellos-capa { will-change: transform; }
 .m3-luz-mar {
   pointer-events: none;
   background:
@@ -976,8 +1016,8 @@
   letter-spacing: -0.035em;
   line-height: 1;
   transform-origin: 50% 60%;
-  text-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
-  will-change: transform, opacity;
+  /* sombra más corta (antes 60 px); el will-change va en línea y se quita al terminar la entrada */
+  text-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
 }
 .m3-cierre-marca span { color: #ffcc00; }
 .m3-cierre-marca i {
@@ -1079,8 +1119,23 @@
     radial-gradient(ellipse 1100px 360px at 22% 50%, rgba(255, 244, 214, 0.85), rgba(255, 228, 160, 0.25) 45%, rgba(255, 228, 160, 0) 70%),
     linear-gradient(180deg, #5b90d2 0, #9cc2ea 30%, #e2ecf5 46%, #ffe6b3 49.8%, #5a90d0 50.2%, #2b62ad 58%, #123f86 76%, #0b3478 100%);
 }
-.sl-olas { position: absolute; left: 0; top: 50%; will-change: transform; }
-.sl-olas-svg { display: block; }
+/* Destellos del mar tras las ventanas: solo degradados CSS en filas (repeat-x), sin SVG. El ancho de
+   cada tesela divide el periodo del desplazamiento (1000 px), así el bucle no tiene costura. */
+.sl-olas {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 640px;
+  will-change: transform;
+  background:
+    radial-gradient(ellipse 14px 1.5px at 30% 50%, rgba(232, 241, 255, 0.6), rgba(232, 241, 255, 0)) 0 8px / 125px 6px repeat-x,
+    radial-gradient(ellipse 22px 2px at 70% 50%, rgba(232, 241, 255, 0.5), rgba(232, 241, 255, 0)) 40px 22px / 200px 8px repeat-x,
+    radial-gradient(ellipse 34px 2.5px at 40% 50%, rgba(232, 241, 255, 0.45), rgba(232, 241, 255, 0)) 0 46px / 250px 12px repeat-x,
+    radial-gradient(ellipse 52px 3px at 15% 50%, rgba(232, 241, 255, 0.4), rgba(232, 241, 255, 0)) 0 92px / 200px 16px repeat-x,
+    radial-gradient(ellipse 76px 4px at 60% 50%, rgba(232, 241, 255, 0.35), rgba(232, 241, 255, 0)) 0 170px / 250px 20px repeat-x,
+    radial-gradient(ellipse 110px 5px at 25% 50%, rgba(232, 241, 255, 0.3), rgba(232, 241, 255, 0)) 0 290px / 500px 26px repeat-x,
+    radial-gradient(ellipse 150px 6px at 75% 50%, rgba(232, 241, 255, 0.28), rgba(232, 241, 255, 0)) 0 450px / 500px 30px repeat-x;
+}
 .sl-techo {
   background:
     linear-gradient(90deg, rgba(255, 255, 255, 0) 0 372px, rgba(255, 255, 255, 0.55) 372px 380px, #fff 380px 420px, rgba(255, 255, 255, 0.55) 420px 428px, rgba(255, 255, 255, 0) 428px 1092px, rgba(255, 255, 255, 0.55) 1092px 1100px, #fff 1100px 1140px, rgba(255, 255, 255, 0.55) 1140px 1148px, rgba(255, 255, 255, 0) 1148px),
@@ -1105,7 +1160,7 @@
   background: linear-gradient(90deg, rgba(255, 204, 0, 0.75) 0 5px, #2a4f8f 5px calc(100% - 5px), rgba(255, 204, 0, 0.75) calc(100% - 5px));
   opacity: 0.85;
 }
-.sl-sol { pointer-events: none; will-change: opacity; }
+.sl-sol { pointer-events: none; opacity: 0.85; }
 .sl-pared { display: block; }
 .sl-fondo { overflow: hidden; background: linear-gradient(180deg, #dde5f0, #c3cfe0); }
 .sl-puerta {
@@ -1137,7 +1192,7 @@
   font-size: 34px;
   font-weight: 700;
   white-space: nowrap;
-  box-shadow: 0 10px 24px rgba(7, 28, 69, 0.25);
+  box-shadow: 0 4px 0 rgba(7, 28, 69, 0.18);
 }
 .sl-letrero b { font-weight: 800; }
 .sl-bruma { background: rgba(214, 226, 242, 0.24); }
@@ -1146,8 +1201,10 @@
 .sl-fondo-filas { display: block; }
 .sl-respaldo {
   border-radius: 30px 30px 12px 12px;
-  background: linear-gradient(180deg, #2c66bf 0%, #1f4f9a 45%, #163d7c 100%);
-  box-shadow: inset 0 -22px 30px rgba(4, 16, 40, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  border-top: 2px solid rgba(255, 255, 255, 0.25);
+  box-sizing: border-box;
+  /* el sombreado inferior va en el degradado (antes, una sombra interior difuminada de 30 px) */
+  background: linear-gradient(180deg, #2c66bf 0%, #1f4f9a 45%, #163d7c 82%, #102f63 100%);
 }
 .sl-funda {
   position: absolute;
@@ -1174,10 +1231,11 @@
   padding: 20px 24px;
   border-radius: 26px;
   background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 24px 50px rgba(7, 28, 69, 0.4), inset 0 0 0 2px rgba(255, 204, 0, 0.9);
+  /* sin sombra grande difuminada: una sombra dura y corta, barata de pintar */
+  box-shadow: 0 8px 0 rgba(7, 28, 69, 0.16), inset 0 0 0 2px rgba(255, 204, 0, 0.9);
   color: #0b3478;
   transform-origin: 50% 100%;
-  will-change: transform, opacity; /* flota sin parar: su sombra grande se rasteriza una sola vez */
+  will-change: transform, opacity; /* flota sin parar: se pre-pinta a escala 1 con el salón */
 }
 .sl-tarjeta-cab { display: flex; align-items: center; gap: 16px; }
 .sl-tarjeta-cab svg { flex: none; }
@@ -1318,12 +1376,13 @@
 .br-maquina { display: block; }
 .br-vapor { position: relative; width: 100%; height: 100%; }
 .br-vapor i {
+  /* tamaño final (70 px × 1,95): la bocanada crece hasta escala 1, con el mismo centro que antes */
   position: absolute;
   left: 50%;
-  bottom: 0;
-  width: 70px;
-  height: 70px;
-  margin-left: -35px;
+  bottom: -33px;
+  width: 136px;
+  height: 136px;
+  margin-left: -68px;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
 }
@@ -1433,3 +1492,46 @@
 .am-ligero .m3-destellos,
 .am-ligero .sl-olas,
 .am-ligero .m3-velocidad-2 { display: none; }
+
+/* ═════════ Medidor de fotogramas (con fps=1 en el hash) ═════════ */
+.am-fps {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 60;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #7dff9a;
+  font: 700 13px/1.3 ui-monospace, Consolas, monospace;
+  pointer-events: none;
+}
+.am-fps-informe {
+  position: absolute;
+  left: 10px;
+  top: 44px;
+  z-index: 60;
+  max-height: calc(100% - 120px);
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font: 12px/1.35 ui-monospace, Consolas, monospace;
+}
+.am-fps-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.am-fps-cab button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #ffcc00;
+  color: #0b3478;
+  font: 700 12px system-ui, sans-serif;
+  cursor: pointer;
+}
+.am-fps-informe table { border-collapse: collapse; }
+.am-fps-informe th,
+.am-fps-informe td { padding: 1px 10px 1px 0; text-align: right; }
+.am-fps-informe th:nth-child(2),
+.am-fps-informe td:nth-child(2) { text-align: left; }
+.am-fps-informe th { color: #9fb3d4; font-weight: 600; }

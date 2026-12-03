@@ -40,13 +40,13 @@ import './implementacion.css'
 const FASES = [
   {
     num: 'Fase 0',
-    titulo: 'Preparación y línea base',
-    duracion: '≈ 4 semanas (la semana 0 es de medición)',
+    titulo: 'Preparación + línea base',
+    duracion: '2 semanas: preparación y línea base en paralelo',
     entregables: [
-      'Semana 0: medición sin servicio (tickets por hora, % que compra, espera en barra) para tener línea base propia.',
-      'Ágora: acceso y licencia del módulo de integración, token y URL del TPV y un entorno de pruebas. Confirmar si Ágora corre a bordo o en tierra y si admite crear ventas desde fuera.',
-      'Acuerdos con Fred. Olsen: cafetería piloto, franja, espacio de recogida, medio de pago y devoluciones.',
-      'Servidor a bordo y tablets instalados; carta, precios y stock leídos desde Ágora en el entorno de pruebas.',
+      'Instalación: conector de Ágora, servidor a bordo y tablets; carta, precios y stock leídos desde Ágora en el entorno de pruebas. Formación de la barra.',
+      'Al mismo tiempo, línea base: cómo está hoy, sin FredOnBoard (espera en barra, venta por pasajero, % que compra y encuesta a la tripulación), en el Bajamar y en el Bañaderos.',
+      'Ágora: acceso y licencia del módulo de integración, token y URL del TPV y un entorno de pruebas. Se solicitan antes del arranque para instalar el conector en estas dos semanas. Confirmar si Ágora corre a bordo o en tierra y si admite crear ventas desde fuera.',
+      'Acuerdos con Fred. Olsen, cerrados antes del arranque: cafetería piloto, franja, espacio de recogida, medio de pago y devoluciones.',
     ],
     quien: 'Equipo Shiro (producto y desarrollo), responsable de restauración y IT de Fred. Olsen y el proveedor de Ágora.',
     criterio: 'Acceso al módulo de integración de Ágora y entorno de pruebas listos (o decidido el modo puente), supuestos críticos validados (conectividad real, espacio de recogida, pagos) y línea base medida.',
@@ -54,12 +54,13 @@ const FASES = [
   {
     num: 'Fase 1',
     titulo: 'Piloto MVP en el Bajamar Express',
-    duracion: '4 semanas con servicio',
+    duracion: '4 semanas de servicio + 1 de análisis y decisión',
     entregables: [
       'Web sin cuenta, con acceso por el billete: Click & Collect y pre-pedido antes de embarcar.',
       'Tablet de barra con cola por franjas, pausa y entrega con QR.',
       'Conector Ágora activo en el Bajamar: lee carta, precios y stock y escribe cada pedido como venta con su método de pago, con cola de reintentos.',
       'Panel de manager con KPIs y conciliación diaria por cierre Z de Ágora. Si el módulo no llega a tiempo: modo puente con exportación diaria.',
+      'Semana de análisis (lunes a viernes): lo medido durante el servicio se compara con la línea base y con el Bañaderos; el viernes, decisión.',
     ],
     quien: 'Tripulación de la cafetería piloto, un responsable de producto, el equipo de desarrollo y el proveedor de Ágora.',
     criterio: 'Más pasajeros que compran y más venta por pasajero frente a la línea base, sin más espera en barra y sin ampliar dotación. Umbrales a acordar con Fred. Olsen (ver Piloto).',
@@ -103,7 +104,7 @@ const RECURSOS: Recurso[] = [
       'Pantalla de aviso de pedidos «listos» en cada cafetería (opcional) y QR en barra y mesas como failsafe.',
       'Sin impresora: el pedido y el recibo son digitales (papel cero).',
     ],
-    supuesto: 'Espacio de recogida: dónde se entrega sin crear una cola nueva. Se valida en la semana 0.',
+    supuesto: 'Espacio de recogida: dónde se entrega sin crear una cola nueva. Se valida en la Fase 0 (preparación + línea base).',
   },
   {
     icono: 'users',
@@ -974,7 +975,7 @@ function Lienzo() {
             <li>
               <span className="im-hito-n">Hito 1</span>
               <strong>Piloto MVP en el Bajamar Express</strong>
-              <span>Fases 0 y 1 · acceso a Ágora, semana 0 de medición y 4 semanas con servicio con el conector Ágora activo.</span>
+              <span>Fases 0 y 1 · 2 semanas de preparación + línea base, 4 de servicio con el conector Ágora activo y 1 de análisis con la decisión.</span>
             </li>
             <li>
               <span className="im-hito-n">Hito 2</span>
@@ -992,7 +993,7 @@ function Lienzo() {
         <Bloque n={6} area="b6" titulo="Primer paso realista" desc="Qué se hace primero y qué hace falta para empezar." detalle={{ id: 'fase-0', etiqueta: 'Fase 0' }} extra={{ id: 'desglose-de-costes', etiqueta: 'desglose de costes' }}>
           <ul className="im-list">
             <li>
-              <strong>Semana 0:</strong> medir sin servicio (tickets por hora, % que compra, espera en barra).
+              <strong>Preparación + línea base (2 semanas):</strong> instalar conector, servidor y tablets y, a la vez, medir cómo está hoy, sin FredOnBoard (tickets por hora, % que compra, espera en barra).
             </li>
             <li>
               <strong>Piloto:</strong> Bajamar Express, franja de {mañana.franja.toLowerCase()} ({mañana.horas}), 1 de las {totales.cafeterias} cafeterías.
@@ -1088,7 +1089,7 @@ export default function Implementacion() {
           ))}
         </div>
         <p className="small muted" style={{ marginTop: 10 }}>
-          Las duraciones son estimaciones del equipo y dependen de la agenda y de los proveedores de Fred. Olsen. El diseño del piloto (6 semanas: 2 de línea base y 4 con servicio) se detalla en el entregable de Piloto.
+          Las duraciones son estimaciones del equipo y dependen de la agenda y de los proveedores de Fred. Olsen. El diseño del piloto (6 semanas: 2 de preparación + línea base y 4 de servicio, y la decisión al final de la semana de análisis) se detalla en el entregable de Piloto.
         </p>
       </section>
 

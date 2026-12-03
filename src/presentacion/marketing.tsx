@@ -1,7 +1,7 @@
 // Diapositivas para el perfil de marketing. Se insertan en la presentación con `...DIAPOS_MARKETING`
 // dentro de DIAPOSITIVAS (diapositivas.tsx). Archivo propio para poder trabajarlo aparte.
 //
-// Seis diapositivas, una idea cada una: Plus → avisos → cartelería → redes → KPIs → pantallas a bordo.
+// Seis diapositivas, una idea cada una, siguiendo el viaje: Plus → avisos → cartelería → pantallas del salón → redes → KPIs.
 // Todo es maqueta HTML/CSS (sin imágenes, salvo el logotipo de Talento Canario). Lo que es propuesta o dato de
 // ejemplo se rotula como tal en pantalla. Solo se anima `transform` y `opacity`; con prefers-reduced-motion las
 // animaciones en bucle se detienen y se muestra un fotograma fijo. Estilos en marketing.css (prefijo mk-).
@@ -11,7 +11,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import type { Diapositiva } from './diapositivas'
 import { FO_OFICIAL } from '../data/canarias'
 import { totales, eur, num } from '../data/bajamar'
-import { HITOS, fechaLarga } from './calendarioPiloto'
+import { fechaLarga, inicioServicio } from './calendarioPiloto'
 import './marketing.css'
 
 type P = { paso: number; activa: boolean }
@@ -661,7 +661,7 @@ function SCarteleria({ paso }: P) {
   )
 }
 
-/* ================================================================== 4 · Redes */
+/* ================================================================== 5 · Redes */
 function Reel({ activa }: { activa: boolean }) {
   const k = (n: number) => v({ '--k': n })
   return (
@@ -984,123 +984,109 @@ function SRedes({ activa }: P) {
   )
 }
 
-/* ================================================================== 5 · KPIs */
-// Sin datos inventados: el panel es un esqueleto que «espera datos». Solo hay cifras reales (ticket de barra,
-// línea base ene–abr) y objetivos del plan del piloto (Piloto.tsx: adopción ≥ 5 %, valoración ≥ 4 de 5).
+/* ================================================================== 6 · KPIs */
+// Sin datos inventados: cinco KPIs con su fuente. Solo hay una cifra real (ticket medio en barra, línea base ene–abr)
+// y los objetivos que ya fija el plan del piloto (Piloto.tsx: H1 adopción ≥ 5 %, H3 venta por pasajero ≥ +5 % sobre
+// el control, satisfacción ≥ 4 de 5). Donde no hay objetivo en el plan: «se fija en el piloto».
 const CANALES = ['Email de confirmación', 'WhatsApp del día antes', 'QR en la mesa', 'Portal wifi On Board Club']
-const SEMANAS = ['S3', 'S4', 'S5', 'S6']
 const META_ADOPCION = 5
+const META_VENTA = 5
 const META_VALORACION = 4
-const INICIO_SERVICIO = HITOS.find((h) => h.id === 'servicio')!.fecha
 
-function SKpis({ paso, activa }: P) {
-  const ini = activa ? 'ini' : false
+const IcK = {
+  movil: (
+    <>
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <path d="M10.5 18.5h3" />
+    </>
+  ),
+  embudo: <path d="M3.5 4.5h17l-6.5 8v6l-4 2v-8z" />,
+  euro: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.6a4.5 4.5 0 1 0 0 6.8M7 10.5h6M7 13.5h6" />
+    </>
+  ),
+  repetir: <path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5" />,
+  estrella: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" />,
+}
+
+type Kpi = { id: string; ico: ReactNode; nom: string; que: string; fuente: string; obj?: [string, string]; extra?: ReactNode }
+
+function SKpis({ paso }: P) {
+  const kpis: Kpi[] = [
+    { id: 'adop', ico: IcK.movil, nom: 'Adopción', que: '% del pasaje que pide por la app', fuente: 'App frente al pasaje del día', obj: [`≥ ${num(META_ADOPCION)} %`, 'del pasaje'] },
+    { id: 'conv', ico: IcK.embudo, nom: 'Conversión por canal', que: 'Pedidos ÷ quien recibe o ve cada canal', fuente: 'App, con un enlace o QR por canal' },
+    {
+      id: 'venta',
+      ico: IcK.euro,
+      nom: 'Venta por pasajero',
+      que: 'App frente a barra y frente al Bañaderos',
+      fuente: 'Ágora',
+      obj: [`≥ +${num(META_VENTA)} %`, 'sobre el Bañaderos'],
+      extra: (
+        <div className="hoy">
+          <span>Hoy</span> {eur(totales.ticketMedio, 2)} de ticket medio en barra
+        </div>
+      ),
+    },
+    { id: 'rep', ico: IcK.repetir, nom: 'Repetición', que: '% que vuelve a pedir en otra travesía', fuente: 'App, con el localizador o Plus' },
+    { id: 'val', ico: IcK.estrella, nom: 'Valoración tras el viaje', que: 'Una sola pregunta, de 1 a 5', fuente: 'Encuesta en el email post-viaje', obj: [`≥ ${num(META_VALORACION)}`, 'de 5'] },
+  ]
   return (
     <div className="pr-slide mk mk-kpis">
-      <div className="mk-kpis-cab">
-        <div>
-          <Rotulo>KPIs · lo que mediremos en el piloto</Rotulo>
-          <h2 className="pr-h2 mk-h2">
-            Cada canal tendrá <em>su número</em>
-          </h2>
-        </div>
-        <span className="mk-ejemplo">Así lo mediremos en el piloto</span>
+      <Rotulo>KPIs · lo que mediremos en el piloto</Rotulo>
+      <h2 className="pr-h2 mk-h2">
+        Cinco números para <em>saber si funciona</em>
+      </h2>
+
+      <div className="mk-k5-fila">
+        {kpis.map((k, i) => (
+          <Entra key={k.id} i={i} className={`mk-k5 ${k.id}`}>
+            <span className="ico">
+              <Icono d={k.ico} />
+            </span>
+            <div className="nom">{k.nom}</div>
+            <div className="que">{k.que}</div>
+            <div className="fuente">Fuente: {k.fuente}</div>
+            {k.extra}
+            {k.obj ? (
+              <div className="obj">
+                <span className="r">Objetivo</span>
+                <b>{k.obj[0]}</b> <small>{k.obj[1]}</small>
+              </div>
+            ) : (
+              <div className="obj fija">
+                <span className="r">Objetivo</span>
+                <em>se fija en el piloto</em>
+              </div>
+            )}
+            {k.id === 'conv' && <span className="mk-k5-enlace">La apuesta ↓</span>}
+          </Entra>
+        ))}
       </div>
 
-      <div className="mk-panel">
-        <div className="mk-panel-barra">
-          <b>Panel del piloto</b>
-          <span>Bajamar Express · franja de mañana</span>
-          <span className="chip">Semanas 3–6</span>
-          <span className="chip">Control: Bañaderos Express</span>
-        </div>
-        <div className="mk-panel-rejilla">
-          {/* Conversión por canal: esqueleto, sin datos */}
-          <div className="mk-kpi conv">
-            <div className="et">Conversión a pedido por canal</div>
-            <div className="sub">pedidos ÷ personas que reciben o ven el canal</div>
-            <div className="barras">
-              {CANALES.map((t, i) => (
-                <div key={t} className="fila">
-                  <span className="nom">{t}</span>
-                  <span className="pista espera">
-                    <motion.i initial={ini && { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, ease: EASE, delay: 0.1 + i * 0.1 }} />
-                  </span>
-                  <span className="val">?</span>
-                </div>
-              ))}
-            </div>
-            <Revela ver={paso === 0} className="apuesta">
-              ¿Cuál convertirá más? <b>Apuesten.</b>
+      <div className="mk-apuesta">
+        <div className="lado">
+          <span className="et">La apuesta · conversión por canal</span>
+          <div className="cambia">
+            <Revela ver={paso === 0} className="preg">
+              <span>
+                ¿Cuál convertirá más? <b>Apuesten.</b>
+              </span>
             </Revela>
             <Revela ver={paso >= 1} className="corona" retardo={0.2}>
-              Lo sabremos en la semana 3 del piloto, a partir del {fechaLarga(INICIO_SERVICIO)}
+              <span>Lo sabremos desde el primer día de servicio, el {fechaLarga(inicioServicio)}</span>
             </Revela>
           </div>
-
-          {/* Adopción */}
-          <div className="mk-kpi adop">
-            <div className="izq">
-              <div className="et">Adopción</div>
-              <div className="cifra vacia">—</div>
-              <div className="sub">de los pasajeros que piden por la app · se mide en el piloto</div>
-              <div className="objetivo">
-                Objetivo <b>≥ {num(META_ADOPCION)} %</b> · sem. 5–6
-              </div>
-            </div>
-            <div className="sem">
-              <span className="meta">
-                <em>objetivo ≥ {num(META_ADOPCION)} %</em>
-              </span>
-              {SEMANAS.map((sem) => (
-                <span key={sem} className="col">
-                  <span className="pista espera" />
-                  <span className="s">{sem}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Ticket medio */}
-          <div className="mk-kpi tick">
-            <div className="et">Ticket medio</div>
-            <div className="par app">
-              <span className="nom">App</span>
-              <span className="pista espera" />
-              <b>?</b>
-            </div>
-            <div className="par barra">
-              <span className="nom">Barra</span>
-              <span className="pista">
-                <motion.i initial={ini && { scaleX: 0 }} animate={{ scaleX: totales.ticketMedio / 7 }} transition={{ duration: 1, ease: EASE, delay: 0.6 }} />
-              </span>
-              <b>
-                <Cuenta de={0} a={totales.ticketMedio} activa={activa} retardo={0.6} fmt={(n) => eur(n, 2)} />
-              </b>
-            </div>
-            <div className="sub">
-              <span className="hoy">Hoy</span> Barra: línea base real (ene–abr 2026)
-            </div>
-          </div>
-
-          {/* Valoración */}
-          <div className="mk-kpi val">
-            <div className="et">Valoración tras el viaje</div>
-            <div className="cifra vacia">
-              —<small>/ 5</small>
-            </div>
-            <div className="estrellas" aria-hidden>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span key={n} className="e">
-                  ★
-                </span>
-              ))}
-            </div>
-            <div className="sub">
-              se mide en el piloto · <span className="objetivo">Objetivo <b>≥ {num(META_VALORACION)} de 5</b></span>
-            </div>
-          </div>
         </div>
+        {CANALES.map((t) => (
+          <div key={t} className="canal">
+            <span className="nom">{t}</span>
+            <span className="val">?</span>
+            <span className="pista" />
+          </div>
+        ))}
       </div>
 
       <Revela ver={paso >= 2} className="mk-volcar">
@@ -1115,7 +1101,7 @@ function SKpis({ paso, activa }: P) {
   )
 }
 
-/* ================================================================== 6 · Pantallas a bordo */
+/* ================================================================== 4 · Pantallas a bordo */
 /** Taza de café para el último fotograma del spot. */
 const IcoTaza = () => (
   <svg className="taza" viewBox="0 0 120 120" aria-hidden>
@@ -1398,7 +1384,7 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
       '(clic) «Al comprar el billete, el email de confirmación… con un bloque más: pide tu desayuno antes de embarcar.»',
       '(clic) «El día antes, el WhatsApp o el SMS del viaje, con una línea y un enlace corto.»',
       '(clic) «Y ya a bordo, la push de la app. Cuando el pedido está listo, otro aviso.» Esperad a que aparezca la segunda notificación.',
-      'Interacción pactada: «¿Qué canal creen que convertirá más? Apuesten ahora; en el piloto lo sabremos.» Escuchad dos respuestas; la conversión sale dentro de tres diapositivas.',
+      'Interacción pactada: «¿Qué canal creen que convertirá más? Apuesten ahora; en el piloto lo sabremos.» Escuchad dos respuestas; la conversión por canal sale en la última diapositiva del bloque, la de KPIs.',
       'Si preguntan: el email de compra y el aviso previo existen según el equipo; en la web pública no consta el recordatorio ni el proveedor de envíos. No prometáis ninguno.',
     ],
     contenido: (c) => <SAvisos {...c} />,
@@ -1419,13 +1405,26 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     contenido: (c) => <SCarteleria {...c} />,
   },
   {
+    id: 'mk-pantallas',
+    titulo: 'Marketing · Pantallas a bordo',
+    tema: 'oscura',
+    pasos: 0,
+    tiempo: '12:25–12:45',
+    notas: [
+      '[+1:35] PANTALLAS. «Y ya sentados en el salón, las pantallas, que ya gestiona Canal Mira.»',
+      'Interacción pactada: «Este QR funciona. Si tienen el móvil a mano, escaneen la pantalla.» Dejad cinco segundos.',
+      '«Un spot de 10 segundos en el circuito que ya existe, con las mismas piezas de la campaña: sin producción nueva.» Pasad a la siguiente.',
+    ],
+    contenido: (c) => <SPantallas {...c} />,
+  },
+  {
     id: 'mk-redes',
     titulo: 'Marketing · Redes',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '12:25–13:00',
+    tiempo: '12:45–13:15',
     notas: [
-      '[+1:35] REDES. Dejad que el reel dé una vuelta completa (10 s) sin hablar encima.',
+      '[+1:55] REDES. «Y fuera del barco, en sus redes.» Dejad que el reel dé una vuelta completa (10 s) sin hablar encima.',
       '«Un reel corto para el joven y el residente digital, un carrusel que explica los tres pasos y LinkedIn para contar el talento canario.»',
       'Interacción pactada: «¿Quién lleva las redes? ¿Lo subirían tal cual?» Si dice que no: «Perfecto: dígannos qué cambiarían. Está hecho para que lo toquen ustedes.»',
       'Los likes, comentarios y textos son de ejemplo.',
@@ -1437,26 +1436,13 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · KPIs',
     tema: 'clara',
     pasos: 2,
-    tiempo: '13:00–13:30',
+    tiempo: '13:15–13:50',
     notas: [
-      '[+2:10] KPIs. «Aquí no hay cifras todavía, y es a propósito: así lo mediremos en el piloto.»',
-      `«Adopción, con el objetivo del 5 % de los pasajeros. Ticket medio de la app frente a la barra; la barra es la línea base real de hoy, ${eur(totales.ticketMedio, 2)}. Y la valoración tras el viaje, con el objetivo de 4 sobre 5.»`,
-      `«¿Se acuerdan de la apuesta? Cuatro canales: el email de confirmación, el WhatsApp del día antes, el QR de la mesa y el portal wifi. ¿Cuál creen que convertirá más? Apuesten.» Pausa. (clic) «Lo sabremos en el piloto: a partir de la semana 3, el ${fechaLarga(INICIO_SERVICIO)}.»`,
+      '[+2:25] KPIs. «Para cerrar: cinco números para saber si funciona. No hay cifras inventadas: donde el plan del piloto no fija objetivo, lo fijaremos en el piloto.»',
+      `Recorred las tarjetas de izquierda a derecha, una frase cada una: «Adopción: qué parte del pasaje pide por la app; objetivo, el ${num(META_ADOPCION)} %. Conversión por canal: de cada canal, cuántos acaban pidiendo. Venta por pasajero, app frente a barra y frente al Bañaderos, sacada de Ágora: hoy el ticket medio en barra es de ${eur(totales.ticketMedio, 2)}; objetivo, un ${num(META_VENTA)} % más que el Bañaderos. Repetición: quién vuelve a pedir en otra travesía. Y la valoración, con una sola pregunta en el email después del viaje; objetivo, ${num(META_VALORACION)} sobre 5.»`,
+      `Señalad la franja de abajo: «¿Se acuerdan de la apuesta? Cuatro canales: el email de confirmación, el WhatsApp del día antes, el QR de la mesa y el portal wifi. ¿Cuál creen que convertirá más? Apuesten.» Pausa. (clic) «Lo sabremos desde el primer día de servicio: el ${fechaLarga(inicioServicio)}.»`,
       '(clic) «Y no es otro panel más que mirar: podemos volcarlo en su Analytics y en Looker Studio, junto a lo que ya miden de Ads y Meta.» Es una propuesta: la integración está por definir.',
     ],
     contenido: (c) => <SKpis {...c} />,
-  },
-  {
-    id: 'mk-pantallas',
-    titulo: 'Marketing · Pantallas a bordo',
-    tema: 'oscura',
-    pasos: 0,
-    tiempo: '13:30–13:50',
-    notas: [
-      '[+2:40] PANTALLAS. «Y lo último: las pantallas del salón, que ya gestiona Canal Mira.»',
-      'Interacción pactada: «Este QR funciona. Si tienen el móvil a mano, escaneen la pantalla.» Dejad cinco segundos.',
-      '«Un spot de 10 segundos en el circuito que ya existe, con las mismas piezas de la campaña: sin producción nueva.» Pasad a la siguiente.',
-    ],
-    contenido: (c) => <SPantallas {...c} />,
   },
 ]

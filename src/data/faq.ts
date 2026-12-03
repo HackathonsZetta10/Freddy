@@ -146,7 +146,7 @@ export const FAQ: Pregunta[] = [
     a: [
       'No la hemos medido; es uno de los supuestos que hay que validar con el equipo técnico. Precisamente por eso la arquitectura no depende de internet: la web se sirve desde el servidor del barco por el wifi interno, así que pedir, preparar, avisar y recoger funciona aunque Starlink esté caído.',
       'Lo único que necesita internet es cobrar con tarjeta y subir los datos a la nube. Ver la pregunta sobre pagos sin conexión.',
-      'En la semana 0 del piloto proponemos medir la conectividad a lo largo de la ruta.',
+      'En la preparación + línea base del piloto (sus dos primeras semanas, antes del servicio) proponemos medir la conectividad a lo largo de la ruta.',
     ],
     supuesto: true,
   },
@@ -264,10 +264,10 @@ export const FAQ: Pregunta[] = [
     id: 'tablet',
     cat: 'Operativa a bordo',
     q: 'Tablet en barra, barco moviéndose, manos mojadas, hora punta: ¿la habéis probado con tripulación real?',
-    corto: 'Todavía no: es lo primero que haríamos en la semana 0 del piloto. Está diseñada con botones grandes y una sola acción por pedido.',
+    corto: 'Todavía no: es lo primero que haríamos en la preparación del piloto, antes del servicio. Está diseñada con botones grandes y una sola acción por pedido.',
     a: [
       'No la hemos probado a bordo y lo decimos así. Está pensada para ese entorno: botones grandes, una sola acción por pedido, alto contraste y sonido opcional. Para el piloto proponemos una tablet resistente con funda, soporte fijo y carga en la propia barra.',
-      'La semana 0 del piloto es para probarla con la tripulación en travesías reales y ajustar el diseño antes de medir.',
+      'Las dos semanas de preparación + línea base del piloto sirven para probarla con la tripulación en travesías reales y ajustar el diseño antes del servicio.',
     ],
   },
   {
@@ -333,7 +333,7 @@ export const FAQ: Pregunta[] = [
     corto: 'Unas 10–12 semanas desde que tengamos acceso a los datos de reservas, la pasarela y el wifi del barco. Las pantallas ya existen.',
     a: [
       'Las interfaces y las reglas de negocio ya están en el prototipo. Falta construir el servidor del barco y el de la nube, conectar la pasarela de pago y el listado de pasajeros, instalar el equipo y probar con la tripulación.',
-      'Estimamos 10–12 semanas desde que haya acceso a esos sistemas, más la semana 0 de pruebas a bordo. Es una estimación que afinaremos con el equipo técnico.',
+      'Estimamos 10–12 semanas desde que haya acceso a esos sistemas, más las 2 semanas de preparación + línea base a bordo. Es una estimación que afinaremos con el equipo técnico.',
     ],
     supuesto: true,
   },
@@ -356,7 +356,7 @@ export const FAQ: Pregunta[] = [
     corto: 'Es un buque gemelo en la misma ruta, así que compara lo mismo: mismo tipo de pasajero, horarios y oferta.',
     a: [
       'El Bajamar y el Bañaderos son trimaranes gemelos en la misma ruta Santa Cruz – Agaete. Compararlos en las mismas semanas reduce el efecto de la estacionalidad y de cambios en la demanda.',
-      'Además comparamos el Bajamar consigo mismo antes y durante el piloto (2 semanas de línea base).',
+      'Además comparamos el Bajamar consigo mismo antes y durante el servicio: la línea base se mide en las 2 semanas de preparación, cuando aún no hay FredOnBoard.',
     ],
   },
   {

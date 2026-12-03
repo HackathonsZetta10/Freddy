@@ -150,7 +150,7 @@ export const RETOS: Reto[] = [
       { id: 'molslinjen', nombre: 'Molslinjen', aprendizaje: 'Pre-pedido en un ferry de 80-90 minutos: el comparable más cercano a nuestra ruta.' },
     ],
     propuesta: [
-      'Piloto de 6 semanas en el Bajamar Express: 2 de línea base, 4 con el servicio, empezando por una cafetería y la franja de mañana.',
+      'Piloto de 6 semanas en el Bajamar Express: 2 de preparación + línea base y 4 de servicio, empezando por una cafetería y la franja de mañana; la decisión, al final de la semana de análisis.',
       'Comparación con las mismas salidas de la línea base y con el Bañaderos Express como control (mismo tipo de buque y ruta).',
       'Cuadro de mando en vivo: adopción, venta por pasajero (hoy 1,37 €), ticket medio (hoy 5,90 €), espera, incidencias y carga del equipo.',
     ],

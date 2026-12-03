@@ -16,7 +16,7 @@ import { PILOTO_DEFECTO } from '../data/costes'
 import { FO_OFICIAL } from '../data/canarias'
 import { PIEZAS_CAMPANA } from '../data/campana'
 import { EQUIPO, type Miembro } from '../data/equipo'
-import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, diaLunes, faseDe, fechaCompleta, fechaCorta, fechaLarga, hitoDe, inicio, rango } from './calendarioPiloto'
+import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, SEMANAS_PREP, SEMANAS_SERVICIO, diaLunes, faseDe, fechaCompleta, fechaCorta, fechaLarga, hitoDe, inicio, inicioServicio, rango } from './calendarioPiloto'
 
 export type Tema = 'oscura' | 'clara'
 export type Contexto = { paso: number; activa: boolean }
@@ -42,6 +42,8 @@ const nReferentes = benchmarkB.empresas.length // 39
 const nPiezas = PIEZAS_CAMPANA.length // 17
 const urlVivo = () => window.location.href.split('#')[0] + '#/app/vivo'
 const diaDecision = HITOS.find((h) => h.id === 'decision')!.fecha
+const fasePrep = FASES.find((f) => f.id === 'prep')!
+const faseAnalisis = FASES.find((f) => f.id === 'analisis')!
 /** «Viernes 19 de febrero» (sin año) */
 const diaDecisionTexto = (() => {
   const t = fechaCompleta(diaDecision).replace(/ de \d{4}$/, '')
@@ -278,7 +280,7 @@ const PERFILES: { nombre: string; franja: Franja; sticker: StickerId; fondo: str
 
 /* ------------------------------------------------------------------ visuales */
 
-/** Diapositiva del piloto: calendario (meses que cubre, de lunes a domingo), con leyenda de fases e hitos. Fechas en calendarioPiloto.ts. */
+/** Diapositiva del piloto: calendario (meses que cubre, de lunes a domingo), con leyenda de fases y las 3 fechas clave. Fechas en calendarioPiloto.ts. */
 function CalendarioPiloto() {
   return (
     <Entra i={0} className="pr-cal">
@@ -315,10 +317,11 @@ function CalendarioPiloto() {
             <i className={`f-${f.id}`} />
             <span>
               <b>{f.nombre}</b> {rango(f.desde, f.hasta)}
+              <small>{f.detalle}</small>
             </span>
           </div>
         ))}
-        <div className="tit hitos">Hitos</div>
+        <div className="tit hitos">{HITOS.length} fechas clave</div>
         {HITOS.map((h) => (
           <div className="hito" key={h.id}>
             <i />
@@ -327,7 +330,7 @@ function CalendarioPiloto() {
             </span>
           </div>
         ))}
-        <div className="nota">Fines de semana atenuados: el barco opera todos los días.</div>
+        <div className="nota">Fines de semana atenuados: el barco opera a diario.</div>
       </div>
     </Entra>
   )
@@ -868,7 +871,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     notas: [
       `EL TICKET. «Hoy: ${eur(totales.ticketMedio, 2)} de ticket medio y ${eur(totales.consumoPorPasajero, 2)} de gasto por pasajero, con las ventas reales de enero a abril.»`,
       `(clic) «El objetivo del piloto es un +10 % de venta por pasajero: de ${eur(totales.consumoPorPasajero, 2)} a ${eur(gastoObjetivo, 2)}, sin bajar el ticket medio. Es un objetivo, no una promesa: el piloto lo mide contra el Bañaderos, que hace de control.»`,
-      '(clic) «¿En qué nos basamos? En palancas que ya están en el prototipo: el pre-pedido antes de embarcar, los combos, como bollería más bebida caliente, y la sugerencia al pedir: si llevas café, te ofrece el combo. Y en lo que publica el sector: Iberia Express subió un 29 % el gasto por pasajero al pedir desde el asiento, dato del proveedor; nosotros nos marcamos un 10 %.»',
+      '(clic) «¿En qué nos basamos? En palancas que ya están en el prototipo: el pre-pedido antes de embarcar, los combos, como bollería más bebida caliente, y la sugerencia al pedir: si llevas café, te ofrece el combo. Y en que al sector ya le funciona, como vieron con Iberia Express. Nosotros nos marcamos un 10 %, prudente.»',
       `Si preguntan por la inversión: está en la web, partida a partida: ${eur(PILOTO_DEFECTO.implantacion)} una vez y unos ${eur(PILOTO_DEFECTO.plataforma)} al mes; la licencia de Ágora, pendiente de presupuesto. El simulador de la web recalcula todo con las ventas reales.`,
     ],
     contenido: ({ paso }) => (
@@ -901,11 +904,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
               <span className="pr-etiqueta proto">En el prototipo</span>
             </div>
           ))}
-          <div className="palanca prueba">
-            <span className="n">+29 %</span>
-            <b>Iberia Express</b>
-            <span>de gasto por pasajero al pedir desde el asiento (dato del proveedor)</span>
-          </div>
         </Revela>
         <Pie>
           <Mas to="/piloto">Negocio › Piloto (PoC)</Mas> y <Mas to="/simulador">Evidencia › Simulador</Mas>
@@ -1236,34 +1234,40 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     tiempo: '15:25–16:25',
     notas: [
       'PILOTO. «No les pedimos que nos crean. Les pedimos seis semanas.»',
-      `«Bajamar Express, una cafetería y la franja de mañana. Una semana 0 de preparación, dos de línea base sin servicio y cuatro con servicio. Y un grupo de control: el Bañaderos Express.» Señalad el calendario. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a la agenda de Fred. Olsen y a la de los proveedores.`,
-      '(clic) «Cuatro hitos: adopción, menos espera en barra, más ventas y la carga de la tripulación revisada.» Leed solo los titulares. «Los umbrales los fijamos juntos antes de empezar.»',
-      'Si preguntan por el ~10 % de la espera: es un ejemplo prudente. En el benchmark, un proveedor de navieras habla de hasta un 70 % menos de colas y, en estadios, Oracle estima +43 % de gasto si la espera baja a la mitad; son datos comerciales. La web del piloto propone umbrales de partida (p. ej., ≥ 5 % de adopción en las semanas 5–6) para acordarlos con ustedes.',
+      `«Bajamar Express, una cafetería y la franja de mañana. ${SEMANAS_PREP} semanas de preparación y línea base, y ${SEMANAS_SERVICIO} de servicio. Y un grupo de control: el Bañaderos Express.» Señalad el calendario. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a la agenda de Fred. Olsen y a la de los proveedores.`,
+      `«Del ${fechaLarga(fasePrep.desde)} al ${fechaLarga(fasePrep.hasta)} instalamos el conector de Ágora, el servidor y las tablets, y formamos a la barra. Y a la vez medimos cómo está hoy, sin FredOnBoard: la espera en barra y la venta por pasajero, en el Bajamar y en el Bañaderos. Esa es la línea base: la foto del antes.»`,
+      `«El ${fechaLarga(inicioServicio)} arranca el servicio en el Bajamar; el Bañaderos sigue como siempre. La semana del ${fechaLarga(faseAnalisis.desde)} comparamos los datos con la línea base y con el Bañaderos, y el ${fechaLarga(diaDecision)} deciden.»`,
+      '(clic) «Lo que medimos son cuatro cosas: adopción, espera en barra, venta por pasajero y carga de la tripulación. La adopción empieza de cero el primer día de servicio; las otras tres se comparan con la línea base y con el Bañaderos.» Leed solo los titulares. «Los umbrales los fijamos juntos antes de empezar.»',
+      'Si preguntan cómo se mide algo que aún no se ha desplegado: la línea base no mide FredOnBoard, mide el barco tal como está hoy. Si preguntan por qué bastan dos semanas de preparación: lo que depende de terceros (licencia del módulo de integración de Ágora, acuerdos de recogida y pago) se pide antes del arranque.',
+      'Si preguntan por el ~10 % de la espera: es un ejemplo prudente. En el benchmark, un proveedor de navieras habla de hasta un 70 % menos de colas y, en estadios, Oracle estima +43 % de gasto si la espera baja a la mitad; son datos comerciales. La web del piloto propone umbrales de partida (p. ej., ≥ 5 % de adopción en las semanas 3 y 4 de servicio) para acordarlos con ustedes.',
       `Interacción pactada: «¿Qué número tendrían que ver el ${fechaLarga(diaDecision)} para decir que sí? Apúntenlo.»`,
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>El piloto · Bajamar Express · franja de mañana · control: Bañaderos Express</Rotulo>
         <h2 className="pr-h2" style={{ fontSize: 60, marginTop: 16 }}>
-          6 semanas para decidir <em>con datos</em>
+          {SEMANAS_PREP + SEMANAS_SERVICIO} semanas para decidir <em>con datos</em>
         </h2>
         <CalendarioPiloto />
         <Revela ver={paso >= 1}>
+          <div className="pr-medimos-cab">
+            <b>Lo que medimos</b>
+            <span>Los umbrales los fijamos juntos.</span>
+          </div>
           <div className="pr-tarjetas pr-kpis pr-cal-kpis">
-            <Tarjeta sub="Hito 1 · Adopción">
-              <p>Cuántos pasajeros piden por el móvil, semana a semana.</p>
+            <Tarjeta sub="1 · Adopción">
+              <p>Qué parte del pasaje pide por la app. Antes no existe: se mide desde el {fechaLarga(inicioServicio)}.</p>
             </Tarjeta>
-            <Tarjeta franja="navy" sub="Hito 2 · Menos espera en barra">
-              <p>Cuánto se espera en barra. P. ej., notar ~10 % menos espera.</p>
+            <Tarjeta franja="navy" sub="2 · Espera en barra">
+              <p>Frente a la línea base y al Bañaderos. P. ej., ~10 % menos espera.</p>
             </Tarjeta>
-            <Tarjeta franja="naranja" sub="Hito 3 · Más ventas">
-              <p>Venta por pasajero frente al Bañaderos. P. ej., el +10 % del objetivo.</p>
+            <Tarjeta franja="naranja" sub="3 · Venta por pasajero">
+              <p>Frente a la línea base y al Bañaderos. P. ej., el +10 % del objetivo.</p>
             </Tarjeta>
-            <Tarjeta sub="Hito 4 · Carga de la tripulación revisada">
-              <p>Cómo lo vive la tripulación: encuesta semanal y horas.</p>
+            <Tarjeta sub="4 · Carga de la tripulación">
+              <p>Encuesta semanal durante el servicio frente a la de la línea base.</p>
             </Tarjeta>
           </div>
-          <p className="pr-juntos">Los umbrales los fijamos juntos.</p>
         </Revela>
         <Pie>
           <Mas to="/piloto">Negocio › Piloto (PoC)</Mas>
@@ -1281,19 +1285,19 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     tiempo: '16:25–16:55',
     notas: [
       `DECISIÓN. Despacio: «${diaDecisionTexto}. Ese día deciden ustedes, con datos.»`,
-      '(clic) «Tres salidas. Escalar, si se cumplen los hitos. Ajustar y repetir, una sola vez y de dos a cuatro semanas. O parar. Y se puede parar cualquier semana, sin esperar al final.»',
+      '(clic) «Tres salidas. Escalar, si lo que medimos alcanza los umbrales acordados. Ajustar y repetir, una sola vez y de dos a cuatro semanas. O parar. Y se puede parar cualquier semana, sin esperar al final.»',
       'Pausa. «Y para que no tengan que esperar a febrero para probarlo…» Pasad a la llamada a la acción.',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-decide">
-        <Rotulo>El piloto · semana 6</Rotulo>
+        <Rotulo>El piloto · fin de la semana de análisis</Rotulo>
         <h1 className="pr-h1">
           {diaDecisionTexto}: <em>deciden con datos.</em>
         </h1>
         <div className="pr-salidas">
           {(
             [
-              ['go', '↗', 'Escalar', 'si se cumplen los hitos'],
+              ['go', '↗', 'Escalar', 'si se alcanzan los umbrales'],
               ['adj', '↻', 'Ajustar y repetir', 'una sola vez, 2–4 semanas'],
               ['stop', '■', 'Parar', 'si los datos no acompañan'],
             ] as const

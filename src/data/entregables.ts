@@ -110,7 +110,7 @@ export const ENTREGABLES: Entregable[] = [
     respondeA: '«Cómo demostramos que aumentan las ventas» y «en qué barco o ruta» (preguntas 12 y 13).',
     incluira: [
       'MVP: sin cuenta para el pasajero (identificación por billete), Click & Collect a bordo y pre-pedido antes de embarcar, con tablet de barra y panel de manager.',
-      'Diseño de 6 semanas: 2 de línea base y 4 con el servicio, en el Bajamar Express (franja de mañana, 1 cafetería).',
+      'Diseño de 6 semanas: 2 de preparación + línea base y 4 de servicio, con la decisión al final de la semana de análisis, en el Bajamar Express (franja de mañana, 1 cafetería).',
       'Grupo de control: Bañaderos Express, mismo tipo de buque y ruta.',
       'KPIs: % de pasajeros que compran (hoy ≈ 23 %), venta por pasajero (1,37 €), ticket medio (5,90 €), espera y carga del equipo.',
       'Criterios de éxito y de parada, y plan de escalado a la flota.',

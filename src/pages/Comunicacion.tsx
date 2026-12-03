@@ -121,10 +121,10 @@ const PUBLICOS = [
 ]
 
 const CALENDARIO = [
-  { fase: 'Pre-lanzamiento', cuando: 'Semanas −3 a 0', pasos: ['Sesión de 30 min con la tripulación del Bajamar Express', 'Chuleta de una página en la barra', 'Prueba de QR y wifi con el barco amarrado', 'Textos revisados en ES, EN y DE'] },
-  { fase: 'Lanzamiento', cuando: 'Semana 1', pasos: ['Bloque en email de confirmación y WhatsApp', 'Megafonía y cartelería activas', 'QR en reposacabezas y mesas', 'Incentivo de lanzamiento (propuesta)'] },
-  { fase: 'Refuerzo', cuando: 'Semanas 2 a 4', pasos: ['Recordatorio de pre-pedido antes del cierre', 'Piezas en RRSS con producto canario', 'Ajuste de textos con los primeros datos', 'Escucha a la tripulación en reunión semanal'] },
-  { fase: 'Consolidación', cuando: 'Semanas 5 a 8', pasos: ['El incentivo se retira o se transforma en Plus Points regulares', 'Valoración tras el viaje', 'Informe de resultados y decisión de escalar a otras rutas'] },
+  { fase: 'Pre-lanzamiento', cuando: 'Preparación + línea base (2 semanas)', pasos: ['Sesión de 30 min con la tripulación del Bajamar Express', 'Chuleta de una página en la barra', 'Prueba de QR y wifi con el barco amarrado', 'Textos revisados en ES, EN y DE'] },
+  { fase: 'Lanzamiento', cuando: 'Semana 1 de servicio', pasos: ['Bloque en email de confirmación y WhatsApp', 'Megafonía y cartelería activas', 'QR en reposacabezas y mesas', 'Incentivo de lanzamiento (propuesta)'] },
+  { fase: 'Refuerzo', cuando: 'Semanas 2 a 4 de servicio', pasos: ['Recordatorio de pre-pedido antes del cierre', 'Piezas en RRSS con producto canario', 'Ajuste de textos con los primeros datos', 'Escucha a la tripulación en reunión semanal'] },
+  { fase: 'Consolidación', cuando: 'Semana de análisis y siguientes', pasos: ['El incentivo se retira o se transforma en Plus Points regulares', 'Valoración tras el viaje', 'Informe de resultados para la decisión (viernes de la semana de análisis) y, si se escala, paso a otras rutas'] },
 ]
 
 const KPIS = [

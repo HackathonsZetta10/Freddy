@@ -94,7 +94,7 @@
 
 /* QR flotante persistente sobre los iframes (también en pantalla completa).
    Oculto con fundido mientras el QR grande de la cabecera está a la vista; esquina elegible; minimizable a una pastilla. */
-.dd-qrf { --dd-qrf: 180px; position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 6px; width: calc(var(--dd-qrf) + 24px); padding: 8px 12px 12px; background: #fff; border: 3px solid var(--yellow, #ffcc00); border-radius: var(--radius, 12px); box-shadow: 0 14px 34px rgba(16,36,72,.28); cursor: grab; touch-action: none; user-select: none;
+.dd-qrf { --dd-qrf: 180px; position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 6px; width: calc(var(--dd-qrf) + 24px); padding: 8px 12px 12px; background: #fff; border: 3px solid var(--yellow, #ffcc00); border-radius: var(--radius, 12px); box-shadow: 0 14px 34px rgba(16,36,72,.28); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
   opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .25s ease, transform .25s ease, visibility 0s linear .25s; }
 .dd-qrf.on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s ease, transform .25s ease, visibility 0s; }
 .dd-qrf.arrastrando { cursor: grabbing; transition: none; box-shadow: 0 20px 44px rgba(16,36,72,.36); }
@@ -125,3 +125,10 @@
   .dd-qrf.br, .dd-qrf.bl { bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .dd-qrf, .dd-qrf.on { transform: none; transition: visibility 0s; } }
+
+/* QR flotante: nunca se pinta con el color de selección del navegador; pista discreta dentro de la tarjeta */
+.dd-qrf, .dd-qrf * { -webkit-user-select: none; user-select: none; }
+.dd-qrf ::selection, .dd-qrf::selection { background: transparent; }
+.dd-qrf svg { pointer-events: none; }
+.dd-qrf-pista { font-size: 11px; line-height: 1.2; color: var(--muted, #5b6b85); text-align: center; }
+.dd-zona:fullscreen .dd-qrf-pista { display: none; }

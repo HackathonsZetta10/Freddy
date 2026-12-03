@@ -213,11 +213,15 @@ function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
     return () => window.removeEventListener('keydown', f)
   }, [])
 
+  const movido = useRef<{ dx: number; dy: number } | null>(null)
   const siguienteEsquina = () => setEsquina((e) => ESQUINAS[(ESQUINAS.indexOf(e) + 1) % ESQUINAS.length])
 
   // Arrastre con puntero (ratón o táctil): se captura el puntero para que los iframes no se lo "coman"
   const alPulsar = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+    // sin esto el navegador empieza a seleccionar texto al arrastrar y pinta la tarjeta con el color de selección
+    e.preventDefault()
+    window.getSelection()?.removeAllRanges()
     inicio.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -226,16 +230,23 @@ function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
     if (!i || i.id !== e.pointerId) return
     const dx = e.clientX - i.x
     const dy = e.clientY - i.y
-    if (arrastre || Math.hypot(dx, dy) > 6) setArrastre({ dx, dy })
+    if (movido.current || Math.hypot(dx, dy) > 6) {
+      movido.current = { dx, dy }
+      setArrastre({ dx, dy })
+    }
   }
   const alSoltar = (e: RPointerEvent<HTMLDivElement>) => {
     const i = inicio.current
     if (!i || i.id !== e.pointerId) return
     inicio.current = null
+    const m = movido.current
+    movido.current = null
     const el = tarjeta.current
     const zona = el?.offsetParent as HTMLElement | null
-    if (arrastre && el && zona) {
-      const r = el.getBoundingClientRect()
+    if (m && el && zona) {
+      // posición final = la de reposo + el desplazamiento (vale aunque React aún no haya pintado el último movimiento)
+      const r0 = el.getBoundingClientRect()
+      const r = { left: r0.left + (m.dx - (arrastre?.dx ?? 0)), top: r0.top + (m.dy - (arrastre?.dy ?? 0)), width: r0.width, height: r0.height }
       const z = zona.getBoundingClientRect()
       const cx = r.left + r.width / 2 - z.left
       const cy = r.top + r.height / 2 - z.top
@@ -255,7 +266,6 @@ function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
       onPointerMove={alMover}
       onPointerUp={alSoltar}
       onPointerCancel={alSoltar}
-      title="Arrastra para moverlo · tecla Q para minimizar"
     >
       {minimizado ? (
         <button type="button" className="dd-qrf-pill" aria-label="Mostrar el QR para pedir (tecla Q)" aria-expanded={false} onClick={() => setMinimizado(false)}>
@@ -268,12 +278,12 @@ function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
         <>
           <div className="dd-qrf-bar">
             <b>Escaneen y pidan</b>
-            <button type="button" aria-label={`Mover el QR a otra esquina (ahora ${NOMBRE_ESQUINA[esquina]})`} title="Cambiar de esquina" onClick={siguienteEsquina}>
+            <button type="button" aria-label={`Mover el QR a otra esquina (ahora ${NOMBRE_ESQUINA[esquina]})`} onClick={siguienteEsquina}>
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
               </svg>
             </button>
-            <button type="button" aria-label="Minimizar el QR (tecla Q)" aria-expanded title="Minimizar (Q)" onClick={() => setMinimizado(true)}>
+            <button type="button" aria-label="Minimizar el QR (tecla Q)" aria-expanded onClick={() => setMinimizado(true)}>
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
                 <path d="M5 12h14" />
               </svg>
@@ -282,6 +292,8 @@ function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
           <div className="dd-qrf-img" role="img" aria-label="Código QR para pedir desde el móvil en la demo en directo">
             <QRCodeSVG value={url} size={200} fgColor="#0b3478" style={{ width: '100%', height: 'auto', display: 'block' }} />
           </div>
+          {/* la pista va dentro de la tarjeta (un title nativo tapaba la parte de abajo del QR) */}
+          <span className="dd-qrf-pista" aria-hidden>Arrastra para moverlo · Q minimiza</span>
         </>
       )}
     </div>

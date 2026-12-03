@@ -1,10 +1,18 @@
-// Calendario del piloto para la diapositiva 12. Todas las fechas se calculan a partir de INICIO_PILOTO:
-// para moverlo basta con cambiar esa constante (debe ser un lunes).
-// La estructura de semanas sigue SEMANAS_PLAN de src/pages/Piloto.tsx: semana 0 de preparación,
-// semanas 1-2 de línea base sin servicio, semana 3 de despliegue, 4 de ajuste, 5 de servicio estable
-// y 6 de decisión (reunión con Fred. Olsen al final de esa semana).
+// Calendario del piloto (diapositiva del piloto, página Piloto y KPIs de marketing). Todas las fechas se calculan
+// a partir de INICIO_PILOTO: para moverlo basta con cambiar esa constante (debe ser un lunes).
+// Estructura (la misma que src/pages/Piloto.tsx y src/pages/Implementacion.tsx):
+//   · Preparación + línea base: 2 semanas. Se instala el conector de Ágora, el servidor y las tablets y se forma a la
+//     barra; a la vez se mide cómo está hoy, sin FredOnBoard (espera en barra y venta por pasajero en ambos buques).
+//   · Servicio: 4 semanas con FredOnBoard en el Bajamar; el Bañaderos sigue sin él (grupo de control).
+//   · Análisis: de lunes a viernes de la semana siguiente; el viernes es la reunión de decisión.
 
 export const INICIO_PILOTO = '2027-01-04'
+
+/** Semanas de preparación + línea base y semanas de servicio. */
+export const SEMANAS_PREP = 2
+export const SEMANAS_SERVICIO = 4
+/** Días laborables de la semana de análisis (lunes a viernes). */
+const DIAS_ANALISIS = 5
 
 const DIA_MS = 86_400_000
 export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -12,43 +20,66 @@ const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 's
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 export const CABECERA_SEMANA = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
-export type FaseId = 'prep' | 'base' | 'despliegue' | 'ajuste' | 'estable' | 'decision'
-export type Fase = { id: FaseId; nombre: string; semanas: [number, number]; servicio: boolean; desde: Date; hasta: Date }
+export type FaseId = 'prep' | 'servicio' | 'analisis'
+export type Fase = { id: FaseId; nombre: string; detalle: string; servicio: boolean; desde: Date; hasta: Date }
 export type Hito = { id: 'inicio' | 'servicio' | 'decision'; corto: string; largo: string; fecha: Date }
-
-/** Fases del piloto en semanas (0 = semana de preparación), tal como las define Piloto.tsx. */
-const ESTRUCTURA: { id: FaseId; nombre: string; semanas: [number, number]; servicio: boolean }[] = [
-  { id: 'prep', nombre: 'Preparación', semanas: [0, 0], servicio: false },
-  { id: 'base', nombre: 'Línea base, sin servicio', semanas: [1, 2], servicio: false },
-  { id: 'despliegue', nombre: 'Despliegue', semanas: [3, 3], servicio: true },
-  { id: 'ajuste', nombre: 'Ajuste', semanas: [4, 4], servicio: true },
-  { id: 'estable', nombre: 'Servicio estable', semanas: [5, 5], servicio: true },
-  { id: 'decision', nombre: 'Decisión', semanas: [6, 6], servicio: true },
-]
 
 /** Fecha en UTC (medianoche) para que los cambios de hora no muevan los días. */
 export const fechaUTC = (iso: string) => {
   const [a, m, d] = iso.split('-').map(Number)
   return new Date(Date.UTC(a, m - 1, d))
 }
-const masDias = (f: Date, n: number) => new Date(f.getTime() + n * DIA_MS)
+export const masDias = (f: Date, n: number) => new Date(f.getTime() + n * DIA_MS)
 /** Día de la semana con lunes = 0 … domingo = 6. */
 export const diaLunes = (f: Date) => (f.getUTCDay() + 6) % 7
 export const mismoDia = (a: Date, b: Date) => a.getTime() === b.getTime()
 
 export const inicio = fechaUTC(INICIO_PILOTO)
-if (diaLunes(inicio) !== 0) console.warn(`INICIO_PILOTO (${INICIO_PILOTO}) no es lunes: el calendario de la diapositiva 12 quedará desplazado.`)
+if (diaLunes(inicio) !== 0) console.warn(`INICIO_PILOTO (${INICIO_PILOTO}) no es lunes: el calendario del piloto quedará desplazado.`)
 
-/** Primer día (lunes) de la semana n del piloto. */
-const lunesSemana = (n: number) => masDias(inicio, n * 7)
+/** Lunes de la semana n del calendario del piloto (n = 0 es la semana del arranque). */
+export const lunesSemana = (n: number) => masDias(inicio, n * 7)
+/** Lunes de la semana n de servicio (n = 1 … SEMANAS_SERVICIO). */
+export const lunesServicio = (n: number) => lunesSemana(SEMANAS_PREP + n - 1)
 
-export const FASES: Fase[] = ESTRUCTURA.map((f) => ({ ...f, desde: lunesSemana(f.semanas[0]), hasta: masDias(lunesSemana(f.semanas[1]), 6) }))
+/** Primer día con servicio */
+export const inicioServicio = lunesServicio(1)
+/** Lunes de la semana de análisis */
+const inicioAnalisis = lunesSemana(SEMANAS_PREP + SEMANAS_SERVICIO)
 
+export const FASES: Fase[] = [
+  {
+    id: 'prep',
+    nombre: 'Preparación + línea base',
+    detalle: 'se mide el «hoy», sin FredOnBoard',
+    servicio: false,
+    desde: inicio,
+    hasta: masDias(inicioServicio, -1),
+  },
+  {
+    id: 'servicio',
+    nombre: 'Servicio',
+    detalle: 'con FredOnBoard en el Bajamar',
+    servicio: true,
+    desde: inicioServicio,
+    hasta: masDias(inicioAnalisis, -1),
+  },
+  {
+    id: 'analisis',
+    nombre: 'Análisis',
+    detalle: 'frente a la línea base y al control',
+    servicio: false,
+    desde: inicioAnalisis,
+    hasta: masDias(inicioAnalisis, DIAS_ANALISIS - 1),
+  },
+]
+
+/** Las 3 fechas clave del piloto */
 export const HITOS: Hito[] = [
-  { id: 'inicio', corto: 'Inicio', largo: 'Arranque (semana 0)', fecha: inicio },
-  { id: 'servicio', corto: 'Servicio', largo: 'Primer día con servicio', fecha: lunesSemana(3) },
-  // Reunión de decisión: viernes de la semana 6 (lunes + 4 días)
-  { id: 'decision', corto: 'Decisión', largo: 'Reunión de decisión', fecha: masDias(lunesSemana(6), 4) },
+  { id: 'inicio', corto: 'Inicio', largo: 'Arranque', fecha: inicio },
+  { id: 'servicio', corto: 'Servicio', largo: 'Primer día con servicio', fecha: inicioServicio },
+  // Reunión de decisión: viernes de la semana de análisis
+  { id: 'decision', corto: 'Decisión', largo: 'Decisión', fecha: masDias(inicioAnalisis, DIAS_ANALISIS - 1) },
 ]
 
 export const finPiloto = FASES[FASES.length - 1].hasta

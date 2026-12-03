@@ -5,10 +5,17 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContai
 import Icon from '../components/Icon'
 import { totales, franjas, derivados, eur, num, pct } from '../data/bajamar'
 import { BARRERAS, EJES_CANARIOS, FO_OFICIAL, HIPOTESIS_OFICIALES, TIPOS_TRAVESIA } from '../data/canarias'
+import { FASES, HITOS, SEMANAS_PREP, SEMANAS_SERVICIO, fechaCompleta, fechaLarga, inicio, inicioServicio, lunesSemana, masDias, rango } from '../presentacion/calendarioPiloto'
 import './piloto.css'
 
 const pesoManana = franjas[0].facturacion / totales.facturacion
 const tasaBase = derivados.tasaCompra * 100
+
+/* Calendario del piloto (mismas fechas que la presentación): 2 semanas de preparación + línea base,
+   4 de servicio y una semana de análisis con la decisión el viernes. */
+const faseAnalisis = FASES.find((f) => f.id === 'analisis')!
+const diaDecision = HITOS.find((h) => h.id === 'decision')!.fecha
+const rangoSemana = (n: number) => rango(lunesSemana(n), masDias(lunesSemana(n), 6))
 
 /* ------------------------------------------------------------------ hipótesis */
 type Hipotesis = {
@@ -28,9 +35,9 @@ const HIPOTESIS: Hipotesis[] = [
     titulo: 'Adopción del móvil',
     kpi: 'Pasajeros que piden por móvil',
     formula: '% adopción = pasajeros con al menos 1 pedido móvil ÷ pasajeros embarcados en la salida',
-    base: `Canal nuevo: 0 %. Contexto: hoy compra ≈ ${pct(derivados.tasaCompra)} de los pasajeros (todos en barra).`,
-    exito: '≥ 5 % de los pasajeros en las semanas 5–6 (≈ 1 de cada 5 compradores actuales) y tendencia creciente semana a semana.',
-    parada: 'Menos de 2 % en la semana 4, ya con comunicación y QR en las mesas: el canal no se usa. Se ajusta o se detiene.',
+    base: `Canal nuevo: no existe antes del servicio, así que se mide desde el primer día de servicio (${fechaLarga(inicioServicio)}). Contexto de la línea base: hoy compra ≈ ${pct(derivados.tasaCompra)} de los pasajeros, todos en barra.`,
+    exito: '≥ 5 % de los pasajeros en las semanas 3 y 4 de servicio (≈ 1 de cada 5 compradores actuales) y tendencia creciente semana a semana.',
+    parada: 'Menos de 2 % en la semana 2 de servicio, ya con comunicación y QR en las mesas: el canal no se usa. Se ajusta o se detiene.',
     fuente: ['Servidor FredOnBoard', 'Billetes validados'],
   },
   {
@@ -38,7 +45,7 @@ const HIPOTESIS: Hipotesis[] = [
     titulo: 'Recogida sin nuevas colas',
     kpi: 'Espera en barra y cola máxima',
     formula: 'Espera = hora de atención − hora de llegada a la cola (muestra cronometrada). Recogida = hora «entregado» − hora «listo»',
-    base: 'Se mide en la semana 0 en el Bajamar y en el Bañaderos (observación cronometrada, 2 salidas por buque).',
+    base: 'Se mide en las 2 semanas de preparación + línea base, antes del servicio, en el Bajamar y en el Bañaderos (observación cronometrada, 2 salidas por buque). Durante el servicio se compara con esa línea base y con el Bañaderos.',
     exito: 'Espera presencial y cola máxima no empeoran más de un 10 % frente a la línea base, y la mediana de recogida es ≤ 2 min desde «listo».',
     parada: 'La espera presencial empeora más de un 20 % dos semanas seguidas, o se cobra dos veces un mismo pedido.',
     fuente: ['Observación', 'Marcas de tiempo del servidor'],
@@ -48,8 +55,8 @@ const HIPOTESIS: Hipotesis[] = [
     titulo: 'Más compras y ticket medio',
     kpi: 'Venta por pasajero, ticket medio y % que compra',
     formula: 'Venta por pasajero = facturación de la cafetería ÷ pasajeros embarcados. Ticket medio = facturación ÷ tickets. Se compara con el control (diferencia en diferencias)',
-    base: `Bajamar ene–abr 2026: ${eur(totales.consumoPorPasajero, 2)} por pasajero, ticket medio ${eur(totales.ticketMedio, 2)} (franja de mañana ${eur(franjas[0].ticketMedio, 2)}) y ≈ ${pct(derivados.tasaCompra)} compra. La cifra de la mañana en la cafetería piloto se confirma en la semana 0.`,
-    exito: `Venta por pasajero +5 % o más sobre el control en las semanas 5–6 (objetivo +10 %: ${eur(totales.consumoPorPasajero * 1.1, 2)}), sin bajar el ticket medio.`,
+    base: `Bajamar ene–abr 2026: ${eur(totales.consumoPorPasajero, 2)} por pasajero, ticket medio ${eur(totales.ticketMedio, 2)} (franja de mañana ${eur(franjas[0].ticketMedio, 2)}) y ≈ ${pct(derivados.tasaCompra)} compra. La cifra de la mañana en la cafetería piloto se confirma en la línea base, antes del servicio. Durante el servicio se compara con la línea base y con el Bañaderos.`,
+    exito: `Venta por pasajero +5 % o más sobre el control en las semanas 3 y 4 de servicio (objetivo +10 %: ${eur(totales.consumoPorPasajero * 1.1, 2)}), sin bajar el ticket medio.`,
     parada: 'Venta por pasajero por debajo del control dos semanas seguidas con el servicio ya ajustado.',
     fuente: ['Ágora (ventas y cierres Z)', 'Servidor FredOnBoard', 'Billetes validados'],
   },
@@ -58,8 +65,8 @@ const HIPOTESIS: Hipotesis[] = [
     titulo: 'Operativa sin ampliar dotación',
     kpi: 'Pedidos por tripulante y hora, carga percibida y horas extra',
     formula: 'Pedidos/tripulante/hora = pedidos servidos ÷ (tripulantes en barra × horas de servicio). Carga: encuesta semanal 1 (muy baja) a 5 (muy alta)',
-    base: 'Se mide en la semana 0: encuesta a la tripulación, horas trabajadas y pedidos por hora en barra.',
-    exito: 'Carga percibida ≤ 3,0 y sin subir más de 0,5 puntos sobre la semana 0; 0 horas extra atribuibles; ningún tripulante añadido.',
+    base: 'Se mide en la línea base, antes del servicio: encuesta a la tripulación, horas trabajadas y pedidos por hora en barra. Durante el servicio, la misma encuesta cada semana se compara con la de la línea base.',
+    exito: 'Carga percibida ≤ 3,0 y sin subir más de 0,5 puntos sobre la línea base; 0 horas extra atribuibles; ningún tripulante añadido.',
     parada: 'Carga percibida ≥ 4 en dos encuestas seguidas, cualquier hora extra atribuible o petición razonada de la tripulación.',
     fuente: ['Encuesta a la tripulación', 'Ágora (ventas y cierres Z)', 'Servidor FredOnBoard', 'Cuadrantes'],
   },
@@ -69,7 +76,11 @@ const HIPOTESIS: Hipotesis[] = [
 type Escenario = 'prudente' | 'base' | 'ambicioso'
 type MetricaId = 'venta' | 'compra' | 'ticket' | 'espera'
 
-const SEMANAS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6']
+/** 2 semanas de línea base (LB) y 4 de servicio (Serv.) */
+const SEMANAS = [
+  ...Array.from({ length: SEMANAS_PREP }, (_, i) => `LB ${i + 1}`),
+  ...Array.from({ length: SEMANAS_SERVICIO }, (_, i) => `Serv. ${i + 1}`),
+]
 const RAMPA = [0, 0, 0.4, 0.75, 0.95, 1]
 const RUIDO_PILOTO = [-0.004, 0.006, 0.002, -0.005, 0.004, -0.002]
 const RUIDO_CONTROL = [0.006, -0.008, 0.004, -0.004, 0.01, 0.003]
@@ -114,7 +125,7 @@ const METRICAS: Record<
     objetivo: { prudente: 102, base: 92, ambicioso: 85 },
     fmt: (v) => num(v, 0),
     fmtDif: (v) => `${v >= 0 ? '+' : ''}${num(v, 1)} pts`,
-    nota: 'Índice: línea base de la semana 0 = 100. Menos es mejor.',
+    nota: 'Índice: línea base (antes del servicio) = 100. Menos es mejor.',
   },
 }
 
@@ -122,20 +133,35 @@ const media = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length
 
 /* ------------------------------------------------------------------ otros datos */
 const SEMANAS_PLAN = [
-  { w: 'Semana 0', t: 'Preparación', p: 'Instalación, formación, observación cronometrada y encuesta de partida en ambos buques.', tipo: 'prep' },
-  { w: 'Semana 1', t: 'Línea base', p: 'Sin servicio. Se registran ventas, pasajeros, esperas y carga en Bajamar y Bañaderos.', tipo: 'base' },
-  { w: 'Semana 2', t: 'Línea base', p: 'Segunda semana sin servicio: confirma que la variación normal es pequeña.', tipo: 'base' },
-  { w: 'Semana 3', t: 'Despliegue', p: 'Se activa FredOnBoard en la mañana del Bajamar. QR en las mesas y aviso en el portal wifi.', tipo: 'serv' },
-  { w: 'Semana 4', t: 'Ajuste', p: 'Se corrigen carta, franjas y cartelería con lo observado. Revisión del criterio de parada.', tipo: 'serv' },
-  { w: 'Semana 5', t: 'Servicio estable', p: 'Sin cambios. Es la primera semana «limpia» para comparar.', tipo: 'serv' },
-  { w: 'Semana 6', t: 'Decisión', p: 'Última medición, encuesta final y reunión de decisión con Fred. Olsen.', tipo: 'serv' },
+  {
+    w: 'Preparación + línea base',
+    t: `Semana 1 · ${rangoSemana(0)}`,
+    p: 'Se instalan el conector de Ágora, el servidor y las tablets. A la vez empieza la línea base: cómo está hoy el barco, sin FredOnBoard (ventas, pasajeros, espera cronometrada y encuesta a la tripulación) en el Bajamar y en el Bañaderos.',
+    tipo: 'base',
+  },
+  {
+    w: 'Preparación + línea base',
+    t: `Semana 2 · ${rangoSemana(1)}`,
+    p: 'Formación de la barra y pruebas a bordo sin pasajeros. Segunda semana de línea base: confirma que la variación normal es pequeña.',
+    tipo: 'base',
+  },
+  { w: 'Servicio', t: `Semana 1 de servicio · ${rangoSemana(2)}`, p: 'Arranque: FredOnBoard en la mañana del Bajamar, QR en las mesas y aviso en el portal wifi. El Bañaderos sigue sin él.', tipo: 'serv' },
+  { w: 'Servicio', t: `Semana 2 de servicio · ${rangoSemana(3)}`, p: 'Ajuste: se corrigen carta, franjas y cartelería con lo observado. Revisión del criterio de parada.', tipo: 'serv' },
+  { w: 'Servicio', t: `Semana 3 de servicio · ${rangoSemana(4)}`, p: 'Servicio estable, sin cambios. Es la primera semana «limpia» para comparar.', tipo: 'serv' },
+  { w: 'Servicio', t: `Semana 4 de servicio · ${rangoSemana(5)}`, p: 'Servicio estable. Última semana de medición y encuesta final a la tripulación.', tipo: 'serv' },
+  {
+    w: 'Análisis y decisión',
+    t: `${rango(faseAnalisis.desde, faseAnalisis.hasta)} (lunes a viernes)`,
+    p: `Se comparan los datos con la línea base y con el control. Reunión de decisión con Fred. Olsen el viernes ${fechaLarga(diaDecision)}.`,
+    tipo: 'analisis',
+  },
 ]
 
 const CANARIOS = [
   {
     kpi: 'Producto canario y KM0 sobre la venta',
     como: 'Venta de referencias marcadas «canario / KM0» ÷ venta total del canal móvil, y la misma ratio en barra.',
-    base: 'Se mide en la semana 0 (clasificación de la carta con Fred. Olsen).',
+    base: 'Se mide en la línea base, antes del servicio (clasificación de la carta con Fred. Olsen).',
     meta: 'Que el canal móvil iguale o supere a la barra.',
   },
   {
@@ -148,12 +174,12 @@ const CANARIOS = [
     kpi: 'Pedidos «sin cubiertos ni bolsa»',
     como: 'Pedidos con la opción marcada ÷ pedidos móviles.',
     base: 'Opción nueva, sin línea base.',
-    meta: 'A fijar tras la semana 4; se observa si la opción se usa.',
+    meta: 'A fijar tras la semana 2 de servicio; se observa si la opción se usa.',
   },
   {
     kpi: 'Merma y desperdicio vs plan de aprovisionamiento',
     como: 'Unidades mermadas ÷ unidades aprovisionadas (escandallo y movimientos de inventario) frente al plan semanal y el catering diario.',
-    base: 'Fred. Olsen no cuantifica hoy las roturas ni la merma: se registra en la semana 0.',
+    base: 'Fred. Olsen no cuantifica hoy las roturas ni la merma: se registra en la línea base, antes del servicio.',
     meta: 'Merma igual o menor que en el control.',
   },
   {
@@ -235,8 +261,10 @@ export default function Piloto() {
       Control: +control[i].toFixed(3),
       'Línea base': +m.base.toFixed(3),
     }))
-    const did = media(piloto.slice(2)) - media(piloto.slice(0, 2)) - (media(control.slice(2)) - media(control.slice(0, 2)))
-    return { datos, difAbs: did, difPct: (did / m.base) * 100, finPiloto: piloto[5], finControl: control[5] }
+    const n = SEMANAS_PREP
+    const did = media(piloto.slice(n)) - media(piloto.slice(0, n)) - (media(control.slice(n)) - media(control.slice(0, n)))
+    const ult = SEMANAS.length - 1
+    return { datos, difAbs: did, difPct: (did / m.base) * 100, finPiloto: piloto[ult], finControl: control[ult] }
   }, [esc, met, m])
 
   return (
@@ -245,9 +273,9 @@ export default function Piloto() {
         <div className="eyebrow">Negocio · Piloto (PoC)</div>
         <h1>Cómo lo probaríamos en el barco</h1>
         <p>
-          Seis semanas en el Bajamar Express, una cafetería y la franja de mañana, con el Bañaderos Express como control. Antes de empezar fijamos
-          qué medimos, con qué umbrales y qué haremos según el resultado. Las hipótesis no son resultados: se contrastan con datos, y si no se
-          cumplen, lo contamos.
+          Seis semanas en el Bajamar Express, una cafetería y la franja de mañana, con el Bañaderos Express como control: {SEMANAS_PREP} de preparación +
+          línea base y {SEMANAS_SERVICIO} de servicio, y la decisión al final de la semana de análisis. Antes de empezar fijamos qué medimos, con
+          qué umbrales y qué haremos según el resultado. Las hipótesis no son resultados: se contrastan con datos, y si no se cumplen, lo contamos.
         </p>
       </div>
       <ValidadoDataX que="Este plan de piloto" />
@@ -270,8 +298,11 @@ export default function Piloto() {
           </div>
           <div className="card stat">
             <div className="label">Duración</div>
-            <div className="value">6 semanas</div>
-            <div className="sub">2 de línea base + 4 con servicio, más una semana 0 de preparación</div>
+            <div className="value">{SEMANAS_PREP + SEMANAS_SERVICIO} semanas</div>
+            <div className="sub">
+              {SEMANAS_PREP} de preparación + línea base y {SEMANAS_SERVICIO} de servicio, del {fechaLarga(inicio)} al {fechaLarga(masDias(faseAnalisis.desde, -1))}. Decisión el{' '}
+              {fechaLarga(diaDecision)}, tras la semana de análisis
+            </div>
           </div>
           <div className="card stat">
             <div className="label">Franja</div>
@@ -308,9 +339,11 @@ export default function Piloto() {
       {/* 3. Hipótesis */}
       <section className="section" id="hipotesis">
         <div className="section-title">
-          <h2>Las cuatro hipótesis y cómo se contrastan</h2>
+          <h2>Lo que medimos: las cuatro hipótesis</h2>
           <p>
-            Son las hipótesis oficiales del reto. Para cada una fijamos el KPI, la línea base, el umbral de éxito y el de parada antes de empezar. Los
+            Son las hipótesis oficiales del reto y son lo que medimos durante las {SEMANAS_SERVICIO} semanas de servicio. Cada medición se compara
+            con la línea base (cómo está el barco hoy, sin FredOnBoard, medido en las {SEMANAS_PREP} semanas de preparación, antes del servicio) y
+            con el Bañaderos Express, que hace de control. Para cada una fijamos antes de empezar el KPI, el umbral de éxito y el de parada. Los
             umbrales son nuestra propuesta y se acuerdan con Fred. Olsen.
           </p>
         </div>
@@ -334,7 +367,7 @@ export default function Piloto() {
                 </div>
                 <div>
                   <div className="k">
-                    <Icon name="receipt" size={14} /> Línea base
+                    <Icon name="receipt" size={14} /> Línea base y comparación
                   </div>
                   <span className="small">{h.base}</span>
                 </div>
@@ -377,11 +410,14 @@ export default function Piloto() {
       <section className="section" id="diseno-experimental">
         <div className="section-title">
           <h2>Diseño experimental</h2>
-          <p>Siete pasos, de la preparación a la decisión. Las dos primeras semanas miden el barco tal como es hoy.</p>
+          <p>
+            {SEMANAS_PREP} semanas de preparación + línea base, {SEMANAS_SERVICIO} de servicio y una de análisis, con la decisión el{' '}
+            {fechaCompleta(diaDecision)}. La línea base se mide mientras se instala el equipo: es el barco tal como está hoy, sin FredOnBoard.
+          </p>
         </div>
         <div className="pi-weeks">
           {SEMANAS_PLAN.map((s) => (
-            <div className={`pi-week ${s.tipo === 'base' ? 'base' : s.tipo === 'serv' ? 'serv' : ''}`} key={s.w}>
+            <div className={`pi-week ${s.tipo === 'base' ? 'base' : s.tipo === 'serv' ? 'serv' : ''}`} key={s.t}>
               <div className="w">{s.w}</div>
               <div className="t">{s.t}</div>
               <p>{s.p}</p>
@@ -444,7 +480,7 @@ export default function Piloto() {
             <ResponsiveContainer>
               <LineChart data={datos} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="#eef2f9" vertical={false} />
-                <ReferenceArea x1="S1" x2="S2" fill="#e8ecf2" fillOpacity={0.7} label={{ value: 'Sin servicio', fontSize: 11, fill: '#5d6779', position: 'insideTop' }} />
+                <ReferenceArea x1={SEMANAS[0]} x2={SEMANAS[SEMANAS_PREP - 1]} fill="#e8ecf2" fillOpacity={0.7} label={{ value: 'Línea base, sin servicio', fontSize: 11, fill: '#5d6779', position: 'insideTop' }} />
                 <XAxis dataKey="s" tickLine={false} axisLine={false} />
                 <YAxis domain={['auto', 'auto']} tickFormatter={(v: number) => m.fmt(v)} tickLine={false} axisLine={false} width={64} />
                 <Tooltip formatter={(v: number) => m.fmt(v)} />
@@ -457,11 +493,11 @@ export default function Piloto() {
           </div>
           <div className="pi-kpis">
             <div>
-              <div className="l">Piloto, semana 6</div>
+              <div className="l">Piloto, semana {SEMANAS_SERVICIO} de servicio</div>
               <div className="v">{m.fmt(finPiloto)}</div>
             </div>
             <div>
-              <div className="l">Control, semana 6</div>
+              <div className="l">Control, semana {SEMANAS_SERVICIO} de servicio</div>
               <div className="v">{m.fmt(finControl)}</div>
             </div>
             <div>
@@ -475,7 +511,7 @@ export default function Piloto() {
           </div>
           <p className="tiny muted" style={{ marginBottom: 0, marginTop: 12 }}>
             Las líneas parten de la línea base real (1,37 €, 5,90 €, ≈ 23 %) con una variación semanal inventada y una subida gradual a partir de la
-            semana 3. Con datos reales, este mismo panel se alimentaría de Ágora (ventas y cierres Z) y del servidor FredOnBoard.
+            primera semana de servicio. LB = semanas de línea base; Serv. = semanas de servicio. Con datos reales, este mismo panel se alimentaría de Ágora (ventas y cierres Z) y del servidor FredOnBoard.
           </p>
         </div>
       </section>
@@ -517,7 +553,10 @@ export default function Piloto() {
       <section className="section" id="criterios-de-decision">
         <div className="section-title">
           <h2>Criterios de decisión</h2>
-          <p>Se aplican en la semana 6. Se decide con las cuatro hipótesis a la vez, no con un solo indicador.</p>
+          <p>
+            Se aplican en la semana de análisis, con los datos de las {SEMANAS_SERVICIO} semanas de servicio frente a la línea base y al control; la
+            decisión se toma el {fechaCompleta(diaDecision)}. Se decide con las cuatro hipótesis a la vez, no con un solo indicador.
+          </p>
         </div>
         <div className="grid g3">
           <div className="card pi-dec go">
@@ -545,7 +584,7 @@ export default function Piloto() {
             <ul className="clean small">
               <li>La espera presencial empeora más de un 20 % dos semanas seguidas.</li>
               <li>Hay un pedido duplicado cobrado o horas extra atribuibles.</li>
-              <li>H3 sigue por debajo del control en la semana 6, sin tendencia.</li>
+              <li>H3 sigue por debajo del control al final del servicio, sin tendencia.</li>
             </ul>
           </div>
         </div>
@@ -594,7 +633,7 @@ export default function Piloto() {
       <section className="section" id="supuestos">
         <div className="section-title">
           <h2>Supuestos a validar con Fred. Olsen</h2>
-          <p>Antes de la semana 0 necesitamos confirmar estos puntos. Son supuestos nuestros, no datos.</p>
+          <p>Antes del arranque ({fechaLarga(inicio)}) necesitamos confirmar estos puntos. Son supuestos nuestros, no datos.</p>
         </div>
         <div className="matrix-wrap">
           <table className="pi-table">

@@ -19,15 +19,27 @@
 // `perspective`, igual que la mesa.
 // Lienzo interno fijo de 1920×1080 que se escala al contenedor (16:9).
 //
-// Rendimiento:
+// Rendimiento y nitidez:
+// · Regla de los zooms: ninguna capa termina con escala > 1. Lo que crece se pinta a su tamaño FINAL
+//   (CSS `zoom` dentro de <CapaHD>) y se anima desde una escala pequeña hasta 1, así que letras y SVG
+//   se rasterizan a resolución completa y solo se reducen. Las capas con `will-change` se pre-pintan
+//   a escala 1 (con opacidad 0,001) antes de verse, para que Chrome fije ahí su resolución.
 // · Los dos zooms grandes (la cámara que atraviesa la pantalla y el alejamiento en «pide») no escalan
 //   la escena 3D: justo antes se sustituye por una réplica plana (2D) colocada exactamente donde
-//   estaba (mesa y cara del móvil con el splash), y solo se escala esa capa. Al alejarse, la capa plana
-//   encoge hasta el rectángulo del móvil y entonces se muestra el móvil 3D, con la misma pose.
-// · Sin `filter` en ninguna capa; `will-change` solo en lo que se anima.
-// · El salón tiene ~17 planos 3D: las filas del fondo son un único SVG con la perspectiva ya calculada.
+//   estaba (mesa debajo; cara del móvil con el splash, en la cortinilla), y solo se escalan esas capas.
+// · Entrar en el barco (y en la cafetería) ya no es un zoom del mar: es un barrido lateral (paneo en
+//   parallax de las capas ya compuestas) con fundido a blanco cálido (<Velo>), y el interior aparece
+//   debajo del velo. Nada grande cambia de escala.
+// · Pre-pintado: salón, cafetería y cierre se montan y PINTAN (opacidad 0,001, nunca `visibility:
+//   hidden`) ~1,8 s antes de verse, escalonados para no coincidir; los interiores, además, con la
+//   cámara en su pose final (la más cercana) para que se rastericen a su resolución máxima.
+// · Sin `filter` en ninguna capa; `will-change` solo en lo que se anima con escala final ≤ 1.
+// · El salón tiene ~17 planos 3D: las filas del fondo son un único SVG con la perspectiva ya calculada;
+//   el mar de las ventanas es un degradado CSS que solo se desplaza con `transform`.
 // · Modo ligero: si los 2 primeros segundos van a menos de ~40 fps, se apagan las capas más caras
 //   (olas de primer plano, vapor, reflejos, destellos…) hasta el final.
+// · Medidor: con `fps=1` en el hash (p. ej. `#/presentacion?d=2&fps=1`) se ven los fps en vivo y, al
+//   terminar, la tabla de los segundos por debajo de 45 fps (y `console.table` con todo).
 
 import {
   Fragment,
@@ -151,6 +163,23 @@ const SC_LLENO = 5.6
 const Z_FIN = PERSP_MESA - Z_PANTALLA - PERSP_MESA / (SC_LLENO * F_MAR)
 const escalaMesa = (z: number) => PERSP_MESA / (PERSP_MESA - z)
 
+/** Resolución a la que se pinta la cara plana del móvil: la escala con la que termina el zoom (≈ 5,65). */
+const Z_CARA = SC_LLENO * F_MAR
+/**
+ * Resolución de la réplica plana de la mesa. La mesa solo se ve hasta que la tapa la cortinilla
+ * (escala ≈ 2,3); desde SAT_MESA su escala se satura con suavidad en Z_MESA, así nunca pasa de 1.
+ */
+const Z_MESA = 2.6
+const SAT_MESA = 2.1
+const escalaMesaPlano = (s: number) =>
+  s <= SAT_MESA ? s : Z_MESA - (Z_MESA - SAT_MESA) * Math.exp(-(s - SAT_MESA) / (Z_MESA - SAT_MESA))
+/**
+ * Transform de una capa pintada a resolución `z` (ver <CapaHD>) que equivale a `translate(tx, ty)
+ * scale(s)` desde el centro del lienzo sobre el contenido a escala 1. Su escala, s / z, nunca pasa de 1.
+ */
+const transformHD = (s: number, z: number, tx = 0, ty = 0) =>
+  `translate(${960 * (1 - s) + tx}px, ${540 * (1 - s) + ty}px) scale(${s / z})`
+
 const NAVY = '#0b3478'
 const NAVY_OSC = '#071c45'
 const AMARILLO = '#ffcc00'
@@ -158,26 +187,89 @@ const AMARILLO = '#ffcc00'
 const img = (n: string) => `campana/${n}.webp`
 const logo = (n: string) => `logos/${n}`
 
-const IMAGENES_FEED = [
-  'B10-canarias-v1-1',
-  'B6-carrusel-v1-2',
-  'D-mupi-joven',
-  'B10-canarias-v2-3',
-  'B8-facebook-v1',
-  'B6-carrusel-v2-5',
-  'A3-mupi-v2',
-  'B10-canarias-v1-4',
-  'B9-linkedin-v1',
-  'D-mupi-turista',
-]
 const STORIES = ['B7-story-v1-1', 'B7-story-v1-2', 'B7-story-v1-3']
 // Las stories primero: son lo que se ve más grande y lo único que puede retrasar el arranque.
-const PRECARGA = [...STORIES.map(img), ...IMAGENES_FEED.map(img), logo('fred-olsen-express.png'), logo('talento-canario-blanco.png')]
+// (Las publicaciones del feed ya no son imágenes: se dibujan en SVG, ver <IlustracionPost>.)
+const PRECARGA = [...STORIES.map(img), logo('fred-olsen-express.png'), logo('talento-canario-blanco.png')]
 /** Retraso máximo del arranque si las stories aún no han llegado por la red. */
 const ESPERA_STORIES = 1500
 /** Modo ligero: se mide la media de fotogramas en los primeros 2 s y, si baja de 40 fps, se activa. */
 const MEDICION_MS = 2000
 const FPS_MINIMO = 40
+
+/* ═════════════════════════ Medidor de fotogramas (#…&fps=1) ═════════════════════════ */
+
+/** Umbral de la tabla final del medidor. */
+const FPS_TABLA = 45
+type FilaFps = { segundo: number; escena: EscenaId; fps: number; peorMs: number }
+/** Una vez visto `fps=1` en el hash se mantiene en la sesión (aunque la presentación reescriba el hash). */
+let medidorFijado = false
+function leerMedidor() {
+  if (!medidorFijado && typeof window !== 'undefined' && /[?&#]fps=1(?:&|$)/.test(window.location.hash)) medidorFijado = true
+  return medidorFijado
+}
+/**
+ * Registro por segundo del vídeo: fotogramas, tiempo real y fotograma más lento. `pintar` recibe el
+ * texto del contador en vivo cada ~250 ms (se escribe directamente en el DOM, sin renders de React).
+ */
+function crearRegistroFps(pintar: (texto: string) => void) {
+  const n = Math.ceil(TOTAL)
+  const fotos = new Array<number>(n).fill(0)
+  const ms = new Array<number>(n).fill(0)
+  const peor = new Array<number>(n).fill(0)
+  let vf = 0
+  let vms = 0
+  return {
+    fotograma(s: number, dt: number) {
+      const i = Math.min(n - 1, Math.floor(s))
+      fotos[i]++
+      ms[i] += dt
+      if (dt > peor[i]) peor[i] = dt
+      vf++
+      vms += dt
+      if (vms >= 250) {
+        pintar(`${Math.round((vf * 1000) / vms)} fps · t ${s.toFixed(1)} s`)
+        vf = 0
+        vms = 0
+      }
+    },
+    filas(): FilaFps[] {
+      const out: FilaFps[] = []
+      for (let i = 0; i < n; i++) {
+        if (!fotos[i] || ms[i] <= 0) continue
+        out.push({
+          segundo: i,
+          escena: ESCENAS[indiceEscena(Math.min(i + 0.5, TOTAL))].id,
+          fps: Math.round((fotos[i] * 10000) / ms[i]) / 10,
+          peorMs: Math.round(peor[i] * 10) / 10,
+        })
+      }
+      return out
+    },
+  }
+}
+function textoTablaFps(filas: FilaFps[]) {
+  const lentas = filas.filter((f) => f.fps < FPS_TABLA)
+  const cab = `Segundos por debajo de ${FPS_TABLA} fps (${lentas.length} de ${filas.length})`
+  return [cab, 'segundo\tescena\tfps\tpeor fotograma (ms)', ...lentas.map((f) => `${f.segundo}\t${f.escena}\t${f.fps}\t${f.peorMs}`)].join('\n')
+}
+async function copiarTexto(texto: string) {
+  try {
+    await navigator.clipboard.writeText(texto)
+    return true
+  } catch {
+    // Respaldo para contextos sin permiso de portapapeles
+    const ta = document.createElement('textarea')
+    ta.value = texto
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  }
+}
 
 /* ═════════════════════════ Carga de imágenes ═════════════════════════ */
 
@@ -361,14 +453,24 @@ const fStory3 = rampa(A0 + 4.7, A0 + 4.9)
 const fBarra1 = rampa(AD_LLEGA, A0 + 3.3, lineal)
 const fBarra2 = rampa(A0 + 3.3, A0 + 4.7, lineal)
 const fBarra3 = rampa(A0 + 4.7, T0 + 1, lineal)
-const fOndaS = tramos([[T0 + 0.3, 0.3], [T0 + 0.95, 2.6]], easeOut)
+// Onda del toque: el aro está dibujado a su tamaño final (×2,6 en CSS) y crece de 0,3/2,6 hasta 1
+const fOndaS = tramos([[T0 + 0.3, 0.3 / 2.6], [T0 + 0.95, 1]], easeOut)
 const fOndaO = tramos([[T0 + 0.28, 0], [T0 + 0.33, 0.85], [T0 + 0.95, 0]])
 const fSplashS = tramos([[T0 + 0.45, 0.06], [T0 + 0.85, 1]], cubicBezier(0.2, 0.8, 0.2, 1))
 const fSplashO = rampa(T0 + 0.45, T0 + 0.6)
-const fLuzMesa = (v: number) => 1 - rampa(T0 + 0.9, T0 + 2)(v)
-// Líneas de velocidad (desenfoque de movimiento simulado con capas que escalan y se funden)
+// La luz de ventana se apaga antes de PLANO_A: la cara plana (en la cortinilla) ya no la tiene encima
+const fLuzMesa = (v: number) => 1 - rampa(T0 + 0.9, PLANO_A - 0.05)(v)
+// Líneas de velocidad (desenfoque de movimiento simulado con capas que escalan y se funden).
+// Se dibujan ya a su tamaño final (×VELO_FIN) y la capa crece de fVeloS/VELO_FIN hasta 1.
 const fVeloO = tramos([[T0 + 1.3, 0], [T0 + 2.1, 0.6], [T0 + 2.6, 0]])
-const fVeloS = tramos([[T0 + 1.3, 0.6], [T0 + 2.6, 1.9]], easeIn)
+const VELO_FIN = 1.9
+const fVeloS = tramos([[T0 + 1.3, 0.6], [T0 + 2.6, VELO_FIN]], easeIn)
+/**
+ * Pre-pintado de las réplicas planas (con opacidad 0,001 y a escala 1, su resolución final): la mesa
+ * desde T0 − 0,2 y la cara del móvil desde T0 + 0,1 (escalonadas). Se ven desde PLANO_A (≥ 1,5 s después).
+ */
+const PRE_MESA: [number, number] = [T0 - 0.2, T0 + 0.05]
+const PRE_CARA: [number, number] = [T0 + 0.1, T0 + 0.35]
 // Cortinilla a pantalla completa con el «splash» de la app (une la mesa con el mar).
 // Con movimiento: entra sobre el final del zoom y su fondo se funde al salir al mar, mientras la cara
 // plana del móvil encoge hasta CAMBIO_B. Con movimiento reducido: solo un fundido de ida y vuelta.
@@ -422,19 +524,47 @@ const fVibra = (v: number) => (VIBRA.some(([a, b]) => v >= a && v < b) ? 1 : 0)
 /** Oleaje que comparten los interiores (balanceo y cabeceo): periodo de 4,2 s. */
 const ola = (v: number, fase = 0) => Math.sin(((v - ZARPA) * Math.PI * 2) / 4.2 + fase)
 
-// Transiciones mar → interior: la cámara se mete hacia el ferry mientras el interior aparece encima.
-const fEntraSalon = rampa(SALON - 1.0, SALON + 0.25, easeIn)
-const fEntraBarra = rampa(BARRA - 0.9, BARRA + 0.25, easeIn)
-/** Zoom del plano del mar hacia el ferry (vuelve a 1 mientras el salón lo tapa del todo). */
-const fZoomMar: F = (v) => 1 + 1.7 * (v < V0 - 0.6 ? fEntraSalon(v) : fEntraBarra(v))
-/** Mientras dura ese zoom, la capa del mar va con `will-change` (no se re-rasteriza en cada fotograma). */
-const zoomMarActivo = (v: number) => (v > SALON - 1.15 && v < SALON + 0.4) || (v > BARRA - 1.05 && v < BARRA + 0.4)
-/** Opacidad de los interiores. */
-const fSalonO = ventana(SALON - 0.45, V0 + 0.25, 0.6, 0.6)
-const fBarraO = rampa(BARRA - 0.45, BARRA + 0.15)
-/** El mar solo se pinta cuando no lo tapa un interior opaco. */
+// Transiciones mar → interior (en SALON y en BARRA): ya no hay zoom. La cámara «panea» hacia el
+// ferry (las capas del mar, ya compuestas, se desplazan en parallax: solo `transform`) mientras un
+// velo blanco cálido entra barriendo desde la derecha; con el velo opaco, el interior (pre-pintado)
+// se enciende debajo y el velo sale barriendo hacia la izquierda.
+const CORTES = [SALON, BARRA] as const
+/** Velo: entra en [c − 0,55, c − 0,2], opaco hasta c, sale en [c, c + 0,45]. */
+const fBlanco: F = (v) => {
+  for (const c of CORTES) {
+    if (v > c - 0.55 && v < c + 0.45) return rampa(c - 0.55, c - 0.2, easeIn)(v) * (1 - rampa(c, c + 0.45, easeOut)(v))
+  }
+  return 0
+}
+/** Barrido del velo: llega desde +BLANCO_X y se va hacia −BLANCO_X. */
+const BLANCO_X = 300
+const fBlancoX: F = (v) => {
+  for (const c of CORTES) {
+    if (v > c - 0.6 && v < c + 0.5) return v < c - 0.1 ? (1 - rampa(c - 0.55, c - 0.2, easeOut)(v)) * BLANCO_X : -rampa(c, c + 0.45, easeIn)(v) * BLANCO_X
+  }
+  return 0
+}
+/** Paneo del mar hacia el ferry (px que se desplaza la capa de referencia; vuelve a 0 ya oculto). */
+const PANEO = 170
+const fPaneo: F = (v) => {
+  for (const c of CORTES) {
+    if (v > c - 0.6 && v < c + 1) return rampa(c - 0.6, c - 0.15, easeIn)(v) * PANEO
+  }
+  return 0
+}
+/** Opacidad de los interiores: se encienden de golpe bajo el velo opaco. */
+const fSalonO = (v: number) => rampa(SALON - 0.15, SALON - 0.1, lineal)(v) * (1 - rampa(V0 - 0.35, V0 + 0.25)(v))
+const fBarraO = rampa(BARRA - 0.15, BARRA - 0.1, lineal)
+/**
+ * Pre-pintado de los interiores (y del cierre): montados y pintados con opacidad 0,001 desde PRE antes
+ * de verse; durante el primer tramo (PRE_POSE), con la cámara en su pose final para rasterizar a la
+ * resolución máxima. Escalonados: salón 26,3 s · mar de vuelta 33,0 s · cafetería 37,2 s · cierre 43,9 s.
+ */
+const PRE = 1.8
+const PRE_POSE = 0.6
+/** El mar solo se pinta cuando no lo tapa un interior opaco (vuelve 1,5 s antes de que se vaya el salón). */
 const marVisible = (v: number, reduce: boolean) =>
-  v >= (reduce ? T0 + 1.1 : P0 - 0.5) && !(v > SALON + 0.3 && v < V0 - 0.5) && v < BARRA + 0.4
+  v >= (reduce ? T0 + 1.1 : P0 - 0.5) && !(v > SALON + 0.1 && v < V0 - 1.5) && v < BARRA + 0.1
 
 /** Desplazamiento acumulado del mar: deriva lenta y, al zarpar, avance rápido (rampa lineal de velocidad). */
 function desplazamientoMar(v: number) {
@@ -545,12 +675,12 @@ const SONIDOS: Cue[] = [
   { t: PAGO - 0.25, efecto: 'click', vol: 0.45 }, // pulsa «Pagar»
   { t: PAGO, efecto: 'chime' }, // pago confirmado
   { t: ZARPA, efecto: 'bocina', dur: 1.1 }, // el barco zarpa
-  { t: SALON - 0.95, efecto: 'whoosh', dur: 1.0, vol: 0.4 }, // la cámara entra en el barco
+  { t: SALON - 0.62, efecto: 'whoosh', dur: 0.95, vol: 0.4 }, // barrido + velo: entramos en el barco
   { t: TARJETA, efecto: 'pop', vol: 0.45 }, // tarjeta «En preparación» sobre el pasajero
   { t: NOTI, efecto: 'notificacion' }, // «Tu pedido está listo»
   { t: VIBRA[0][0], efecto: 'vibracion', dur: VIBRA[0][1] - VIBRA[0][0] },
   { t: VIBRA[1][0], efecto: 'vibracion', dur: VIBRA[1][1] - VIBRA[1][0] },
-  { t: BARRA - 0.85, efecto: 'whoosh', dur: 1.0, vol: 0.4 }, // entramos en la cafetería
+  { t: BARRA - 0.62, efecto: 'whoosh', dur: 0.95, vol: 0.4 }, // barrido + velo: entramos en la cafetería
   { t: VAPOR, efecto: 'vapor', dur: 2.0 }, // la máquina de café espuma la leche
   { t: B27, efecto: 'pop', vol: 0.6 }, // «B-27» en la pantalla de pedidos listos
   { t: ENTREGADO, efecto: 'beep' }, // lector de QR
@@ -637,6 +767,11 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
   // Modo ligero: se decide midiendo los primeros segundos y se mantiene (también al repetir).
   const [ligero, setLigero] = useState(false)
   const ligeroRef = useRef(false)
+  // Medidor de fotogramas: solo existe con `fps=1` en el hash (sin él no se registra nada)
+  const medidor = useMemo(() => activo && leerMedidor(), [activo])
+  const fpsRef = useRef<HTMLSpanElement>(null)
+  const [informeFps, setInformeFps] = useState<FilaFps[] | null>(null)
+  const [copiado, setCopiado] = useState(false)
 
   // Escala del lienzo 1920×1080 al contenedor
   useEffect(() => {
@@ -685,6 +820,8 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     fichaPausa.current++
     setPausado(false)
     setTerminado(false)
+    setInformeFps(null)
+    setCopiado(false)
     if (!activo) {
       t.set(POSTER)
       setEscena(indiceEscena(POSTER))
@@ -706,9 +843,15 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     let midiendo = !ligeroRef.current && !reduce
     let fotogramas = -1 // el primero solo marca el arranque
     let medido = 0
+    const registro = medidor
+      ? crearRegistroFps((texto) => {
+          if (fpsRef.current) fpsRef.current.textContent = texto
+        })
+      : null
     const tick = (ahora: number) => {
       if (!congelado.current) {
         const dt = Math.max(0, ahora - antes)
+        if (registro) registro.fotograma(Math.min(s + dt / 1000, TOTAL), dt)
         if (midiendo) {
           if (fotogramas >= 0) medido += dt
           fotogramas++
@@ -733,6 +876,11 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
         pausaRef.current = false
         setPausado(false)
         setTerminado(true)
+        if (registro) {
+          const filas = registro.filas()
+          console.table(filas)
+          setInformeFps(filas)
+        }
       }
     }
     // Si las stories aún no han llegado por la red, se espera como mucho ESPERA_STORIES
@@ -748,7 +896,7 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
       motor.detener()
     }
     // `reduce` no reinicia el reloj: solo decide si se mide (con movimiento reducido no hay zooms)
-  }, [activo, ciclo, t, motor])
+  }, [activo, ciclo, t, motor, medidor])
 
   // Silencio: botón y tecla M (solo mientras la diapositiva está activa)
   useEffect(() => {
@@ -801,6 +949,7 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
   const enMar = escena >= 2 && escena <= 7 // se monta oculto desde «anuncio» para que esté listo al cruzar
   const enSalon = escena >= 4 && escena <= 6 // pide (oculto) → abordo → aviso (sale)
   const enBarra = escena >= 6 // aviso (oculto) → recoge → cierre (de fondo)
+  const enCierre = escena >= 7 // se monta en «recoge» para pre-pintarlo antes de verse
 
   const cortar = {
     onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation(),
@@ -836,10 +985,64 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
                 {enBarra && <Barra />}
                 {enMesa && <Mesa />}
                 <Cortinilla />
+                {escena >= 5 && escena <= 7 && <VeloBlanco />}
                 {escena >= 4 && escena <= 7 && <Rotulos />}
-                {escena >= 8 && <Cierre />}
+                {enCierre && <Cierre />}
               </div>
             </div>
+
+            {medidor && (
+              <div className="am-fps" aria-hidden="true">
+                <span ref={fpsRef}>— fps</span>
+              </div>
+            )}
+            {medidor && informeFps && (
+              <div
+                className="am-fps-informe"
+                role="dialog"
+                aria-label="Informe de fotogramas"
+                onClick={(e) => e.stopPropagation()}
+                {...cortar}
+              >
+                <div className="am-fps-cab">
+                  <b>
+                    Segundos por debajo de {FPS_TABLA} fps: {informeFps.filter((f) => f.fps < FPS_TABLA).length} de {informeFps.length}
+                  </b>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void copiarTexto(textoTablaFps(informeFps)).then(setCopiado)
+                    }}
+                    {...cortar}
+                  >
+                    {copiado ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>s</th>
+                      <th>escena</th>
+                      <th>fps</th>
+                      <th>peor (ms)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {informeFps
+                      .filter((f) => f.fps < FPS_TABLA)
+                      .map((f) => (
+                        <tr key={f.segundo}>
+                          <td>{f.segundo}</td>
+                          <td>{f.escena}</td>
+                          <td>{f.fps}</td>
+                          <td>{f.peorMs}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {activo && pausado && (
               <div className="am-pausa" role="status">
@@ -1062,12 +1265,15 @@ function Mesa() {
     reduce ? 'translateZ(0px) rotateX(34deg)' : `translateZ(${fCamZ(v)}px) rotateX(${fCamRX(v)}deg)`,
   )
   const reflejo = useT((v) => (reduce ? 0 : -(fCaeRZ(v) + 8) * 10 + (fCamRX(v) - 34) * 5 + fCaeRX(v) * 3))
-  // Desde PLANO_A la escena 3D (mesa, canto, feed) se apaga y el zoom lo hace la réplica plana.
-  // La réplica se enciende antes, debajo de la escena 3D que la tapa, para que ya esté rasterizada.
+  // Desde PLANO_A la escena 3D (mesa, canto, feed) se apaga y el zoom lo hacen las réplicas planas: la
+  // mesa (aquí) y la cara del móvil con el splash (en la cortinilla, por encima). La réplica de la mesa
+  // se pinta a resolución Z_MESA y se pre-pinta con opacidad 0,001 (a escala 1 durante PRE_MESA).
   const camara3d = useT((v) => (!reduce && v >= PLANO_A ? 'hidden' : 'inherit'))
-  const planoVis = useT((v) => (v >= T0 + 0.9 ? 'inherit' : 'hidden'))
-  const zoomMesa = useT((v) => `scale(${escalaMesa(fCamZ(v))})`)
-  const zoomMovil = useT((v) => `scale(${escalaMesa(fCamZ(v) + Z_PANTALLA)})`)
+  const planoVis = useT((v) => (v >= PRE_MESA[0] ? 'inherit' : 'hidden'))
+  const planoO = useT((v) => (v >= PLANO_A ? 1 : 0.001))
+  const zoomMesa = useT((v) =>
+    transformHD(v < PRE_MESA[1] ? Z_MESA : Math.min(Z_MESA, escalaMesaPlano(escalaMesa(fCamZ(v)))), Z_MESA),
+  )
 
   // Sombra proyectada: se aleja, crece y se aclara con la altura
   const sombra = useT((v) => {
@@ -1091,30 +1297,10 @@ function Mesa() {
   )
   const dedoO = useT((v) => (reduce ? 0 : fDedoO(v)))
   const luz = useT((v) => (reduce ? 1 : fLuzMesa(v)))
-  const veloO = useT((v) => (reduce ? 0 : fVeloO(v)))
-  const veloVis = useT((v) => (!reduce && fVeloO(v) > 0 ? 'inherit' : 'hidden'))
-  const veloS = useT(fVeloS)
-  const veloS2 = useT((v) => fVeloS(v) * 1.35)
   const intro = useT(fPenumbra)
 
   return (
     <motion.div className="am-capa m3-mesa" style={{ visibility: visible, zIndex: 2 }}>
-      {/* Réplica plana para el zoom (mesa y cara del móvil con el splash, sin inclinar) */}
-      {!reduce && (
-        <motion.div className="am-capa" style={{ visibility: planoVis }}>
-          <motion.div className="am-capa m3-zoom" style={{ transform: zoomMesa }}>
-            <Atrezo />
-            <i className="m3-sombra" style={{ transform: 'translate(14px, 22px)', opacity: 0.85 }} />
-            <i className="m3-sombra-contacto" style={{ opacity: 0.9 }} />
-          </motion.div>
-          <motion.div className="am-capa m3-zoom" style={{ transform: zoomMovil }}>
-            <MovilPlano reflejo={-250}>
-              <Splash />
-            </MovilPlano>
-          </motion.div>
-        </motion.div>
-      )}
-
       <motion.div className="m3-camara" style={{ visibility: camara3d }}>
         <motion.div className="m3-mundo" style={{ transform: mundo }}>
           <Atrezo />
@@ -1139,16 +1325,20 @@ function Mesa() {
         </motion.div>
       </motion.div>
 
+      {/* Réplica plana de la mesa para el zoom (encima de la escena 3D: con opacidad 0,001 hasta PLANO_A,
+          así se pinta sin que la tape nada; desde PLANO_A la escena 3D se apaga y queda esta) */}
+      {!reduce && (
+        <motion.div className="am-capa" style={{ visibility: planoVis, opacity: planoO }}>
+          <CapaHD z={Z_MESA} transform={zoomMesa}>
+            <Atrezo />
+            <i className="m3-sombra" style={{ transform: 'translate(14px, 22px)', opacity: 0.85, willChange: 'auto' }} />
+            <i className="m3-sombra-contacto" style={{ opacity: 0.9 }} />
+          </CapaHD>
+        </motion.div>
+      )}
+
       {/* Luz de ventana y viñeteado (se apagan al entrar en la pantalla) */}
       <motion.div className="am-capa m3-luz-mesa" style={{ opacity: luz }} />
-      <motion.div className="am-capa m3-velocidad" style={{ opacity: veloO, visibility: veloVis }}>
-        <motion.div className="am-capa" style={{ scale: veloS }}>
-          <LineasVelocidad semilla={1} />
-        </motion.div>
-        <motion.div className="am-capa m3-velocidad-2" style={{ scale: veloS2, opacity: 0.6 }}>
-          <LineasVelocidad semilla={2} />
-        </motion.div>
-      </motion.div>
       <motion.div className="am-capa m3-negro" style={{ opacity: intro }} />
       <RotuloApertura />
     </motion.div>
@@ -1173,8 +1363,9 @@ function RotuloApertura() {
   const o = useT(fRotuloAp)
   const vis = useT((v) => (v < ROTULO_AP.sale + 0.05 ? 'inherit' : 'hidden'))
   const y = useT((v) => (reduce ? 0 : (1 - rampa(ROTULO_AP.entra, ROTULO_AP.entra + 1, easeOut)(v)) * 16))
-  // Deriva lenta, como un título sobre plano fijo
-  const s = useT((v) => (reduce ? 1 : 1 + 0.035 * rampa(0, ROTULO_AP.sale, lineal)(v)))
+  // Deriva lenta, como un título sobre plano fijo: se aleja (1 → 0,966) en vez de acercarse, así la
+  // capa (con will-change) se rasteriza a escala 1 y nunca se amplía
+  const s = useT((v) => (reduce ? 1 : 1 - 0.034 * rampa(0, ROTULO_AP.sale, lineal)(v)))
   const linea = useT((v) => rampa(ROTULO_AP.entra + 0.3, ROTULO_AP.entra + 1.2, easeOut)(v))
   return (
     <motion.div className="am-capa m3-apertura" style={{ opacity: o, visibility: vis }}>
@@ -1224,7 +1415,23 @@ function MovilPlano({ reflejo = 0, children }: { reflejo?: number; children: Rea
   )
 }
 
-function LineasVelocidad({ semilla }: { semilla: number }) {
+/**
+ * Capa pintada a resolución `z` (CSS `zoom`: letras y SVG se rasterizan a ese tamaño) con un transform
+ * que la devuelve a su sitio con escala ≤ 1 (ver transformHD). El contenido se coloca en coordenadas
+ * del lienzo a escala 1, como cualquier `am-capa`.
+ */
+function CapaHD({ z, transform, children }: { z: number; transform: MotionValue<string>; children: ReactNode }) {
+  return (
+    <motion.div className="am-capa m3-hd" style={{ transform }}>
+      <div className="m3-hd-in" style={{ zoom: z }}>
+        {children}
+      </div>
+    </motion.div>
+  )
+}
+
+/** Líneas de velocidad, dibujadas ya a escala `k` desde el centro (su tamaño final). */
+function LineasVelocidad({ semilla, k = 1 }: { semilla: number; k?: number }) {
   const lineas = useMemo(() => {
     let s = semilla * 9301 + 49297
     const r = () => {
@@ -1239,17 +1446,17 @@ function LineasVelocidad({ semilla }: { semilla: number }) {
     })
   }, [semilla])
   return (
-    <svg className="am-capa" viewBox="0 0 1920 1080">
+    <svg className="am-capa" viewBox="0 0 1920 1080" style={{ overflow: 'visible' }}>
       {lineas.map((l, i) => (
         <line
           key={i}
-          x1={960 + Math.cos(l.a) * l.r0}
-          y1={540 + Math.sin(l.a) * l.r0 * 0.75}
-          x2={960 + Math.cos(l.a) * l.r1}
-          y2={540 + Math.sin(l.a) * l.r1 * 0.75}
+          x1={960 + Math.cos(l.a) * l.r0 * k}
+          y1={540 + Math.sin(l.a) * l.r0 * 0.75 * k}
+          x2={960 + Math.cos(l.a) * l.r1 * k}
+          y2={540 + Math.sin(l.a) * l.r1 * 0.75 * k}
           stroke="#fff"
           strokeOpacity={l.o}
-          strokeWidth={l.w}
+          strokeWidth={l.w * k}
           strokeLinecap="round"
         />
       ))}
@@ -1397,23 +1604,49 @@ function IconoAvion() {
   )
 }
 
-const AVATARES = [
-  'linear-gradient(135deg,#9db4dc,#5d7fbf)',
-  'linear-gradient(135deg,#f2c79b,#d88a5e)',
-  'linear-gradient(135deg,#9fd1b8,#4f9b7d)',
-  'linear-gradient(135deg,#c9b8ea,#8b74c4)',
-  'linear-gradient(135deg,#f3dd8a,#d1a73a)',
+/* ───────── Publicaciones del feed: genéricas y variadas, dibujadas en SVG (sin marcas ni imágenes) ───────── */
+
+type TipoPost = 'playa' | 'comida' | 'perro' | 'concierto' | 'teide' | 'cita' | 'cumple'
+type Publicacion = { usuario: string; color: string; lugar?: string; tipo: TipoPost; variante?: number; likes: string; texto: string }
+
+/** Una por post del feed (las 8 de antes del anuncio y las 2 de después). */
+const PUBLICACIONES: Publicacion[] = [
+  { usuario: 'laura.gc', color: '#e8875b', lugar: 'Las Teresitas', tipo: 'playa', likes: '1.284', texto: 'Ni filtro ni nada. Qué atardecer' },
+  { usuario: 'josemi_tf', color: '#4f9b7d', lugar: 'La Laguna', tipo: 'comida', likes: '342', texto: 'Papas con mojo de la abuela. Domingo perfecto' },
+  { usuario: 'nere.perez', color: '#8b74c4', tipo: 'perro', likes: '2.017', texto: 'Toby ha descubierto la playa y no quiere irse' },
+  { usuario: 'dani_lpa', color: '#d1a73a', lugar: 'Santa Cruz', tipo: 'concierto', likes: '896', texto: 'Anoche fue brutal. Todavía sin voz' },
+  { usuario: 'aitana.mrz', color: '#5d7fbf', lugar: 'Parque Nacional del Teide', tipo: 'teide', likes: '3.451', texto: 'El Teide nevado. Mereció el madrugón' },
+  { usuario: 'frasesdelunes', color: '#c2417a', tipo: 'cita', likes: '5.902', texto: 'Guárdalo para el lunes' },
+  { usuario: 'carmen_rguez', color: '#f58529', tipo: 'cumple', likes: '127', texto: '31 velas y las mismas ganas. Gracias a todos' },
+  { usuario: 'yeray.surf', color: '#2a9fd6', lugar: 'El Médano', tipo: 'playa', variante: 1, likes: '764', texto: 'Última sesión antes de currar' },
+  { usuario: 'marta.bc', color: '#3f8f6b', lugar: 'Garachico', tipo: 'comida', variante: 1, likes: '518', texto: 'Aquí se viene a comer' },
+  { usuario: 'pablo.hdez', color: '#7a5bd1', tipo: 'perro', variante: 1, likes: '1.102', texto: 'Lunes de siesta' },
+]
+const iniciales = (u: string) =>
+  u
+    .split(/[._]/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('')
+
+const HISTORIAS = [
+  { usuario: 'Tu historia', color: '#9aa7bd', ini: '+' },
+  { usuario: 'laura.gc', color: '#e8875b' },
+  { usuario: 'josemi_tf', color: '#4f9b7d' },
+  { usuario: 'aitana.mrz', color: '#5d7fbf' },
+  { usuario: 'dani_lpa', color: '#d1a73a' },
 ]
 
 function Historias() {
   return (
     <div className="fd-historias">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="fd-historia">
+      {HISTORIAS.map((h, i) => (
+        <div key={h.usuario} className={`fd-historia${i === 0 ? ' propia' : ''}`}>
           <i>
-            <ImgCampana src={img(IMAGENES_FEED[(i * 3 + 1) % IMAGENES_FEED.length])} respaldo={<b>F</b>} />
+            <em style={{ background: h.color }}>{h.ini ?? iniciales(h.usuario)}</em>
           </i>
-          <b style={{ width: 34 + ((i * 13) % 20) }} />
+          <span>{h.usuario}</span>
         </div>
       ))}
     </div>
@@ -1421,18 +1654,19 @@ function Historias() {
 }
 
 function Post({ alto, i }: { alto: number; i: number }) {
+  const p = PUBLICACIONES[i % PUBLICACIONES.length]
   return (
     <div className="fd-post">
       <div className="fd-post-cab">
-        <i style={{ background: AVATARES[i % AVATARES.length] }} />
+        <i style={{ background: p.color }}>{iniciales(p.usuario)}</i>
         <span>
-          <b style={{ width: 90 + ((i * 37) % 70) }} />
-          <s style={{ width: 50 + ((i * 23) % 40) }} />
+          <b>{p.usuario}</b>
+          {p.lugar && <small>{p.lugar}</small>}
         </span>
         <em>···</em>
       </div>
       <div className="fd-post-img" style={{ height: alto }}>
-        <ImgCampana src={img(IMAGENES_FEED[i % IMAGENES_FEED.length])} />
+        <IlustracionPost tipo={p.tipo} variante={p.variante ?? 0} />
       </div>
       <div className="fd-post-acc">
         <IconoCorazon />
@@ -1442,11 +1676,241 @@ function Post({ alto, i }: { alto: number; i: number }) {
         <IconoAvion />
       </div>
       <div className="fd-post-txt">
-        <b style={{ width: 70 }} />
-        <s style={{ width: 230 + ((i * 29) % 90) }} />
-        <s style={{ width: 140 + ((i * 41) % 80) }} />
+        <b>{p.likes} Me gusta</b>
+        <span>
+          <b>{p.usuario}</b> {p.texto}
+        </span>
       </div>
     </div>
+  )
+}
+
+/**
+ * Ilustración de una publicación en un lienzo de 100 × 100 que se recorta para cubrir el hueco
+ * (`slice`): lo importante queda en el cuadrado central de 80 × 80.
+ */
+function IlustracionPost({ tipo, variante }: { tipo: TipoPost; variante: number }) {
+  const uid = useId().replace(/:/g, '')
+  const g = (n: string) => `url(#${uid}${n})`
+  let cuerpo: ReactNode
+  if (tipo === 'playa') {
+    const dia = variante === 1
+    cuerpo = (
+      <>
+        <defs>
+          <linearGradient id={`${uid}c`} x1="0" y1="0" x2="0" y2="1">
+            {dia ? (
+              <>
+                <stop offset="0" stopColor="#4aa3e8" />
+                <stop offset="1" stopColor="#d7efff" />
+              </>
+            ) : (
+              <>
+                <stop offset="0" stopColor="#4b3f8f" />
+                <stop offset=".45" stopColor="#e2687a" />
+                <stop offset="1" stopColor="#ffc46e" />
+              </>
+            )}
+          </linearGradient>
+          <linearGradient id={`${uid}m`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={dia ? '#2b8ed6' : '#5b4f8f'} />
+            <stop offset="1" stopColor={dia ? '#15609e' : '#26305f'} />
+          </linearGradient>
+        </defs>
+        <rect width="100" height="60" fill={g('c')} />
+        <circle cx={dia ? 74 : 50} cy={dia ? 26 : 58} r={dia ? 7 : 12} fill={dia ? '#fff6c4' : '#ffe4a0'} />
+        <rect y="58" width="100" height="24" fill={g('m')} />
+        {dia ? (
+          <>
+            <path d="M18 70 L30 52 L31 70 Z" fill="#fff" />
+            <path d="M15 71 H35" stroke="#123c6b" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M8 64 q6 -2 12 0 M60 66 q8 -2 16 0 M40 75 q8 -2 16 0" stroke="#e8f6ff" strokeWidth="1" fill="none" opacity=".8" />
+          </>
+        ) : (
+          <>
+            <rect x="40" y="61" width="20" height="1.6" rx=".8" fill="#ffd38a" opacity=".85" />
+            <rect x="36" y="65" width="28" height="1.6" rx=".8" fill="#ffd38a" opacity=".6" />
+            <rect x="42" y="69" width="16" height="1.6" rx=".8" fill="#ffd38a" opacity=".5" />
+            <rect x="38" y="74" width="24" height="1.6" rx=".8" fill="#ffd38a" opacity=".35" />
+          </>
+        )}
+        <rect y="80" width="100" height="20" fill={dia ? '#f3dcae' : '#d9a878'} />
+        <path d="M0 81 q12 -3 25 0 t25 0 t25 0 t25 0 V84 H0 Z" fill="#fff" opacity=".75" />
+      </>
+    )
+  } else if (tipo === 'comida') {
+    // Papas arrugadas con mojo rojo y verde, en un plato visto desde arriba
+    const papas: [number, number, number][] = [
+      [40, 40, -20],
+      [55, 36, 15],
+      [63, 48, -35],
+      [47, 52, 30],
+      [35, 54, 10],
+      [56, 60, -10],
+      [44, 64, 40],
+    ]
+    cuerpo = (
+      <>
+        <rect width="100" height="100" fill={variante === 1 ? '#c58a5a' : '#b97b4b'} />
+        {[14, 30, 46, 62, 78, 94].map((y) => (
+          <rect key={y} y={y} width="100" height=".8" fill="#000" opacity=".12" />
+        ))}
+        <circle cx="50" cy="50" r="31" fill="#f8f6f1" />
+        <circle cx="50" cy="50" r="25" fill="none" stroke="#e4e0d6" strokeWidth="1" />
+        {papas.map(([x, y, r], k) => (
+          <g key={k} transform={`rotate(${r} ${x} ${y})`}>
+            <ellipse cx={x} cy={y} rx="7.5" ry="5.6" fill="#c99a48" />
+            <path d={`M${x - 5} ${y - 1} q2 -2 4 0 t4 0 M${x - 3} ${y + 2} q2 -1.5 4 0`} stroke="#8a6326" strokeWidth=".7" fill="none" />
+            <circle cx={x + 2} cy={y - 2.5} r=".7" fill="#fff" />
+            <circle cx={x - 3} cy={y + 1} r=".6" fill="#fff" />
+          </g>
+        ))}
+        <circle cx="21" cy="82" r="9" fill="#f8f6f1" />
+        <circle cx="21" cy="82" r="6.8" fill="#b8341f" />
+        <circle cx="79" cy="82" r="9" fill="#f8f6f1" />
+        <circle cx="79" cy="82" r="6.8" fill="#6f9a2c" />
+        <circle cx="19" cy="80" r="1.4" fill="#e8664a" opacity=".7" />
+        <circle cx="77" cy="80" r="1.4" fill="#a6c85a" opacity=".7" />
+      </>
+    )
+  } else if (tipo === 'perro') {
+    const pelo = variante === 1 ? '#3d3530' : '#b07445'
+    const oreja = variante === 1 ? '#231d1a' : '#7a4a28'
+    cuerpo = (
+      <>
+        <rect width="100" height="100" fill={variante === 1 ? '#bfe0d6' : '#ffd79c'} />
+        <circle cx="82" cy="18" r="22" fill="#fff" opacity=".25" />
+        <ellipse cx="50" cy="90" rx="28" ry="20" fill={pelo} />
+        <rect x="35" y="70" width="30" height="5" rx="2.5" fill="#e0453a" />
+        <circle cx="50" cy="77" r="2.6" fill="#ffcc00" />
+        <ellipse cx="31" cy="42" rx="7" ry="14" fill={oreja} transform="rotate(24 31 42)" />
+        <ellipse cx="69" cy="42" rx="7" ry="14" fill={oreja} transform="rotate(-24 69 42)" />
+        <circle cx="50" cy="50" r="20" fill={pelo} />
+        <ellipse cx="50" cy="59" rx="10.5" ry="8.5" fill="#f3dcc0" />
+        <ellipse cx="50" cy="66.5" rx="3.4" ry="4" fill="#f07a8a" />
+        <ellipse cx="50" cy="55.5" rx="3.8" ry="2.7" fill="#2b1a10" />
+        <path d="M46 60 q4 3 8 0" stroke="#2b1a10" strokeWidth="1" fill="none" strokeLinecap="round" />
+        <circle cx="42.5" cy="46" r="2.5" fill="#2b1a10" />
+        <circle cx="57.5" cy="46" r="2.5" fill="#2b1a10" />
+        <circle cx="43.3" cy="45.2" r=".8" fill="#fff" />
+        <circle cx="58.3" cy="45.2" r=".8" fill="#fff" />
+      </>
+    )
+  } else if (tipo === 'concierto') {
+    const focos: [number, string][] = [
+      [18, '#ff3fa4'],
+      [40, '#36d6ff'],
+      [62, '#ffd23f'],
+      [84, '#9b5cff'],
+    ]
+    const destellos: [number, number][] = [
+      [12, 30],
+      [30, 22],
+      [70, 26],
+      [88, 34],
+      [52, 16],
+    ]
+    cuerpo = (
+      <>
+        <defs>
+          <radialGradient id={`${uid}e`} cx="50%" cy="100%" r="70%">
+            <stop offset="0" stopColor="#ff7ad0" stopOpacity=".55" />
+            <stop offset="1" stopColor="#ff7ad0" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="100" height="100" fill="#140b2e" />
+        {focos.map(([x, c], k) => (
+          <polygon key={x} points={`${x},6 ${x - 16 + k * 5},92 ${x + 4 + k * 5},92`} fill={c} opacity=".38" />
+        ))}
+        {focos.map(([x, c]) => (
+          <circle key={x} cx={x} cy="7" r="2.4" fill={c} />
+        ))}
+        <rect y="55" width="100" height="45" fill={g('e')} />
+        {destellos.map(([x, y], k) => (
+          <circle key={k} cx={x} cy={y} r="1.6" fill="#fff" opacity=".5" />
+        ))}
+        <path
+          d="M0 100 V84 q4 -6 8 0 q3 -7 8 -1 q4 -6 9 0 q4 -7 9 -1 q4 -6 9 0 q4 -7 9 -1 q4 -6 9 0 q4 -7 9 -1 q4 -6 9 0 q4 -7 9 -1 q3 -5 4 -2 V100 Z"
+          fill="#05030c"
+        />
+        <path d="M24 82 L20 66 M66 81 L71 64" stroke="#05030c" strokeWidth="2.6" strokeLinecap="round" />
+        <rect x="69.5" y="60" width="3.6" height="5.6" rx=".8" fill="#e9f3ff" transform="rotate(15 71 63)" />
+      </>
+    )
+  } else if (tipo === 'teide') {
+    cuerpo = (
+      <>
+        <defs>
+          <linearGradient id={`${uid}c`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#3f86d8" />
+            <stop offset="1" stopColor="#cfe6fa" />
+          </linearGradient>
+          <linearGradient id={`${uid}t`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#8a6a5a" />
+            <stop offset="1" stopColor="#4d3a33" />
+          </linearGradient>
+        </defs>
+        <rect width="100" height="100" fill={g('c')} />
+        <path d="M-5 78 L30 46 L44 30 L50 27 L56 30 L70 46 L105 78 Z" fill={g('t')} />
+        <path d="M44 30 L50 27 L56 30 L61 37 L57 36 L54 40 L50 35 L46 40 L43 36 L39 37 Z" fill="#fff" />
+        <path d="M30 46 L36 41 L39 44 L34 47 Z M70 46 L64 41 L61 44 L66 47 Z" fill="#fff" opacity=".85" />
+        <ellipse cx="22" cy="72" rx="20" ry="4" fill="#fff" opacity=".85" />
+        <ellipse cx="80" cy="74" rx="22" ry="4.5" fill="#fff" opacity=".85" />
+        <path d="M0 100 V80 Q25 72 50 80 T100 78 V100 Z" fill="#5f4a3a" />
+        <path d="M0 100 V88 Q30 82 60 90 T100 86 V100 Z" fill="#3a5a3a" />
+      </>
+    )
+  } else if (tipo === 'cita') {
+    cuerpo = (
+      <>
+        <rect width="100" height="100" fill="#2f5d50" />
+        <text x="50" y="31" textAnchor="middle" fontSize="22" fontFamily="Georgia, serif" fill="#ffcc6b">
+          {'“'}
+        </text>
+        <g fontFamily="Georgia, 'Times New Roman', serif" fontSize="8.4" fill="#fff" textAnchor="middle">
+          <text x="50" y="42">Que el café sea</text>
+          <text x="50" y="53">fuerte y el lunes,</text>
+          <text x="50" y="64">corto.</text>
+        </g>
+        <rect x="44" y="72" width="12" height=".8" fill="#ffcc6b" />
+      </>
+    )
+  } else {
+    // Cumpleaños: tarta con velas y confeti
+    const confeti: [number, number, string, number][] = [
+      [14, 16, '#ff6fa3', 20],
+      [30, 10, '#ffcc00', -30],
+      [70, 12, '#4fc3f7', 40],
+      [86, 22, '#8bc34a', -15],
+      [20, 34, '#4fc3f7', 60],
+      [80, 38, '#ff6fa3', 10],
+      [12, 60, '#8bc34a', -40],
+      [88, 62, '#ffcc00', 25],
+    ]
+    cuerpo = (
+      <>
+        <rect width="100" height="100" fill="#ffe6ee" />
+        {confeti.map(([x, y, c, r], k) => (
+          <rect key={k} x={x} y={y} width="4" height="1.8" fill={c} transform={`rotate(${r} ${x} ${y})`} />
+        ))}
+        <ellipse cx="50" cy="80" rx="30" ry="5" fill="#fff" />
+        <rect x="27" y="56" width="46" height="22" rx="3" fill="#f6d2a8" />
+        <rect x="27" y="65" width="46" height="3" fill="#ff8fb1" />
+        <path d="M27 58 V54 Q27 50 31 50 H69 Q73 50 73 54 V58 q-3 4 -6 0 t-6 0 t-6 0 t-6 0 t-6 0 t-6 0 t-6 0 t-4 0 Z" fill="#ff8fb1" />
+        {[39, 50, 61].map((x) => (
+          <g key={x}>
+            <rect x={x - 1.2} y="38" width="2.4" height="12" rx="1" fill={x === 50 ? '#4fc3f7' : '#ffcc00'} />
+            <ellipse cx={x} cy="34.5" rx="2" ry="3.2" fill="#ffb02e" />
+            <ellipse cx={x} cy="35.3" rx="1" ry="1.8" fill="#fff3b0" />
+          </g>
+        ))}
+      </>
+    )
+  }
+  return (
+    <svg className="fd-ilus" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+      {cuerpo}
+    </svg>
   )
 }
 
@@ -1512,23 +1976,44 @@ function AnuncioFeed() {
  */
 function Cortinilla() {
   const reduce = useContext(Reducido)
-  const o = useT((v) => (reduce ? fCortinaReducida(v) : fCortinaEntra(v)))
-  const vis = useT((v) => ((reduce ? fCortinaReducida(v) > 0 : v >= CORTINA_A && v < CAMBIO_B) ? 'inherit' : 'hidden'))
-  const fondo = useT((v) => (reduce ? 1 : fCortinaFondo(v)))
+  // Con movimiento reducido: fundido de ida y vuelta de todo el bloque, con la cara a pantalla llena.
+  const o = useT((v) => (reduce ? fCortinaReducida(v) : 1))
+  const vis = useT((v) => ((reduce ? fCortinaReducida(v) > 0 : v >= PRE_CARA[0] && v < CAMBIO_B) ? 'inherit' : 'hidden'))
+  const fondo = useT((v) => (reduce ? 1 : fCortinaEntra(v) * fCortinaFondo(v)))
+  // La cara del móvil con el splash es la réplica plana del zoom desde PLANO_A (antes, pre-pintada con
+  // opacidad 0,001: a escala 1 durante PRE_CARA y luego siguiendo ya el zoom, aún invisible).
+  const caraO = useT((v) => (reduce || v >= PLANO_A ? 1 : 0.001))
   const movil = useT((v) => {
-    if (reduce) return `scale(${SC_LLENO * F_MAR})`
-    // Mientras entra, sigue el mismo zoom que la réplica de la mesa (termina justo en SC_LLENO)
-    if (v < P0) return `scale(${escalaMesa(fCamZ(v) + Z_PANTALLA)})`
-    return `translate(${fBX(v) * F_MAR}px, ${fBY(v) * F_MAR}px) scale(${fBSC(v) * F_MAR})`
+    if (reduce || v < PRE_CARA[1]) return transformHD(Z_CARA, Z_CARA)
+    // Mientras dura el zoom, la cara sigue a la cámara de la mesa (termina justo en Z_CARA, escala 1)
+    if (v < P0) return transformHD(Math.min(Z_CARA, escalaMesa(fCamZ(v) + Z_PANTALLA)), Z_CARA)
+    // Al salir al mar encoge con la pose del móvil flotante (traslación y escala) hasta CAMBIO_B
+    return transformHD(fBSC(v) * F_MAR, Z_CARA, fBX(v) * F_MAR, fBY(v) * F_MAR)
   })
+  const veloO = useT(fVeloO)
+  const veloVis = useT((v) => (fVeloO(v) > 0 ? 'inherit' : 'hidden'))
+  const veloS = useT((v) => fVeloS(v) / VELO_FIN)
   return (
     <motion.div className="am-capa m3-cortina" style={{ opacity: o, visibility: vis, zIndex: 3 }}>
       <motion.div className="am-capa m3-cortina-fondo" style={{ opacity: fondo }} />
-      <motion.div className="am-capa m3-zoom" style={{ transform: movil }}>
-        <MovilPlano>
-          <Splash />
-        </MovilPlano>
+      <motion.div className="am-capa" style={{ opacity: caraO }}>
+        <CapaHD z={Z_CARA} transform={movil}>
+          <MovilPlano reflejo={-250}>
+            <Splash />
+          </MovilPlano>
+        </CapaHD>
       </motion.div>
+      {/* Líneas de velocidad, por encima de la cara (dibujadas a su tamaño final; la capa crece hasta 1) */}
+      {!reduce && (
+        <motion.div className="am-capa m3-velocidad" style={{ opacity: veloO, visibility: veloVis }}>
+          <motion.div className="am-capa" style={{ scale: veloS }}>
+            <LineasVelocidad semilla={1} k={VELO_FIN} />
+          </motion.div>
+          <motion.div className="am-capa m3-velocidad-2" style={{ scale: veloS, opacity: 0.6 }}>
+            <LineasVelocidad semilla={2} k={VELO_FIN * 1.35} />
+          </motion.div>
+        </motion.div>
+      )}
     </motion.div>
   )
 }
@@ -1538,33 +2023,34 @@ function Cortinilla() {
 function Mar() {
   const reduce = useContext(Reducido)
   const visible = useT((v) => (marVisible(v, reduce) ? 'inherit' : 'hidden'))
-  // Al entrar en el barco, el plano del mar se acerca al ferry (con movimiento reducido, solo fundido)
-  const zoom = useT((v) => (reduce ? 1 : fZoomMar(v)))
-  const mar = (f: number, ancho = 1920) => (v: number) => (reduce ? 0 : -mod(desplazamientoMar(v) * f, ancho))
-  const xMontes = useT((v) => (reduce ? 0 : -desplazamientoMar(v) * 0.06))
-  const xLejos = useT(mar(0.3))
-  const xMedio = useT(mar(0.75))
-  const xCerca = useT(mar(1.6))
-  const ferryX = useT((v) => (reduce ? 0 : rampa(ZARPA, C0 + 1, lineal)(v) * 90))
+  // Al entrar en el barco no hay zoom: las capas (ya compuestas) se desplazan en parallax con el
+  // paneo (fPaneo) mientras entra el velo blanco. Con movimiento reducido, solo el velo (fundido).
+  // Las olas se repiten cada 1920 px: el paneo entra en el módulo y no deja huecos.
+  const paneo = (f: number) => (v: number) => (reduce ? 0 : -fPaneo(v) * f)
+  const mar = (f: number, p: number, ancho = 1920) => (v: number) => (reduce ? 0 : -mod(desplazamientoMar(v) * f + fPaneo(v) * p, ancho))
+  const xMontes = useT((v) => (reduce ? 0 : -desplazamientoMar(v) * 0.06 - fPaneo(v) * 0.15))
+  const xLejos = useT(mar(0.3, 0.45))
+  const xMedio = useT(mar(0.75, 0.9))
+  const xCerca = useT(mar(1.6, 1.3))
+  const xDestellos = useT(paneo(0.35))
+  const ferryX = useT((v) => (reduce ? 0 : rampa(ZARPA, C0 + 1, lineal)(v) * 90 - fPaneo(v) * 0.8))
   const ferryY = useT((v) => (reduce ? 0 : Math.sin(v * 1.5) * 3))
   const ferryR = useT((v) => (reduce ? 0 : Math.sin(v * 1.1) * 0.6))
   const estela = useT((v) => (reduce ? 1 : 0.15 + 0.85 * rampa(ZARPA, ZARPA + 1.5)(v)))
   const estelaS = useT((v) => (reduce ? 1 : 0.4 + 0.6 * rampa(ZARPA, ZARPA + 2.5)(v)))
   const olasY = useT((v) => (reduce ? 0 : Math.sin(v * 0.9) * 6))
   const olasY2 = useT((v) => (reduce ? 0 : Math.sin(v * 0.9 + 1) * 10))
-  const willChange = useT((v) => (!reduce && zoomMarActivo(v) ? 'transform' : 'auto'))
 
   return (
-    <motion.div
-      className="am-capa m3-mar"
-      style={{ visibility: visible, zIndex: 1, scale: zoom, transformOrigin: '1010px 594px', willChange }}
-    >
+    <motion.div className="am-capa m3-mar" style={{ visibility: visible, zIndex: 1 }}>
       <Cielo />
       <motion.div className="m3-capa-ancha" style={{ x: xMontes }}>
         <Montes />
       </motion.div>
       <div className="am-capa m3-agua" />
-      <Destellos />
+      <motion.div className="am-capa m3-destellos-capa" style={{ x: xDestellos }}>
+        <Destellos />
+      </motion.div>
       <motion.div className="m3-olas" style={{ x: xLejos, top: 600 }}>
         <Olas capa="lejos" />
       </motion.div>
@@ -1597,6 +2083,21 @@ function Rotulos() {
   )
 }
 
+const HALO_FIN = 1.4
+
+/**
+ * Velo blanco cálido de las transiciones mar → interior: un único plano liso (barato) que entra
+ * barriendo desde la derecha con fundido y sale barriendo hacia la izquierda. Con movimiento reducido,
+ * solo el fundido.
+ */
+function VeloBlanco() {
+  const reduce = useContext(Reducido)
+  const o = useT(fBlanco)
+  const x = useT((v) => (reduce ? 0 : fBlancoX(v)))
+  const vis = useT((v) => (fBlanco(v) > 0 ? 'inherit' : 'hidden'))
+  return <motion.div className="m3-velo" style={{ opacity: o, x, visibility: vis, zIndex: 3 }} />
+}
+
 function MovilFlotante() {
   const reduce = useContext(Reducido)
   const pose = useT((v) => {
@@ -1606,27 +2107,28 @@ function MovilFlotante() {
     const ph = v - ZARPA
     const vib = fVibra(v)
     const jit = vib ? Math.sin(v * 211) * Math.cos(v * 157) : 0
-    const x = fBX(v) + jit * 7
+    const x = fBX(v) + jit * 7 - fPaneo(v) * 1.15 // el móvil está en primer plano: es lo que más se desplaza
     const y = fBY(v) + flota * Math.sin(v * 1.25) * 10
     const rx = fBRX(v) + flota * Math.sin(v * 0.9) * 1.5 + bal * Math.sin(ph * 1.9) * 2
     const ry = fBRY(v) + flota * Math.sin(v * 0.7 + 1) * 2
     const rz = fBRZ(v) + bal * Math.sin((ph * Math.PI * 2) / 3.4) * 3.6 + jit * 1.1
     return `translate3d(${x}px, ${y}px, ${fBZ(v)}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${fBSC(v)})`
   })
-  const reflejo = useT((v) => (reduce ? 0 : -fBRY(v) * 7 - fBRZ(v) * 6))
-  // Sin canto mientras es enorme y durante el zoom del mar hacia el ferry (12 capas menos que escalar)
-  const cantos = useT((v) => (!reduce && (fBSC(v) > 1.6 || fZoomMar(v) > 1.02) ? 'hidden' : 'inherit'))
+  // El reflejo arranca donde lo deja la cara plana de la cortinilla (−250) y vuelve a seguir el giro
+  const reflejo = useT((v) => (reduce ? 0 : -fBRY(v) * 7 - fBRZ(v) * 6 - 250 * (1 - rampa(CAMBIO_B, CAMBIO_B + 0.9)(v))))
+  // Sin canto mientras es enorme (12 capas menos que escalar)
+  const cantos = useT((v) => (!reduce && fBSC(v) > 1.6 ? 'hidden' : 'inherit'))
   // Hasta CAMBIO_B manda la cara plana de la cortinilla; el 3D se enciende un poco antes, debajo
   const vis3d = useT((v) => (!reduce && v < CAMBIO_B - 0.2 ? 'hidden' : 'inherit'))
   // Sombra suave bajo el móvil (sobre el agua)
   const sombra = useT((v) => {
     const sc = reduce ? 0.86 : fBSC(v)
-    const x = reduce ? 400 : fBX(v)
+    const x = reduce ? 400 : fBX(v) - fPaneo(v) * 1.15
     return `translate(${x}px, ${(reduce ? 0 : fFlota(v) * Math.sin(v * 1.25) * 4) + 470 * sc}px) scale(${sc * (1 - (reduce ? 0 : fFlota(v)) * Math.sin(v * 1.25) * 0.06)})`
   })
   const sombraO = useT((v) => (reduce ? 0.5 : 0.55 * rampa(P0 + 1.2, P0 + 2.2)(v)))
-  // Halo de aviso
-  const haloS = useT((v) => 0.9 + 0.5 * rampa(NOTI, NOTI + 1.3, easeOut)(v))
+  // Halo de aviso: dibujado a su tamaño final (×HALO_FIN) y crece de 0,9/HALO_FIN hasta 1
+  const haloS = useT((v) => (0.9 + 0.5 * rampa(NOTI, NOTI + 1.3, easeOut)(v)) / HALO_FIN)
   const haloO = useT((v) => (reduce ? 0 : tramos([[NOTI, 0], [NOTI + 0.15, 0.7], [NOTI + 1.3, 0]])(v)))
 
   return (
@@ -1954,10 +2456,11 @@ function Destellos() {
       s = (s * 16807) % 2147483647
       return s / 2147483647
     }
-    return Array.from({ length: 70 }, () => {
+    // 26 trazos (antes 70): el reflejo se lee igual, con menos de la mitad de nodos
+    return Array.from({ length: 26 }, () => {
       const y = HORIZONTE + 6 + Math.pow(r(), 1.6) * 330
       const d = (y - HORIZONTE) / 330
-      const w = 10 + r() * 50 * (0.4 + d)
+      const w = 16 + r() * 64 * (0.4 + d)
       const x = 1470 + (r() - 0.5) * (60 + d * 520)
       return { x, y, w, o: 0.25 + r() * 0.5 * (1 - d * 0.6) }
     })
@@ -1972,7 +2475,7 @@ function Destellos() {
 }
 
 /** Perfil de ola periódico (los periodos dividen 1920, así que la capa se repite sin costura). */
-function perfil(y0: number, amps: [number, number, number][], ancho = 3840, paso = 16) {
+function perfil(y0: number, amps: [number, number, number][], ancho = 3840, paso = 24) {
   const pts: string[] = []
   for (let x = 0; x <= ancho; x += paso) {
     let y = y0
@@ -1987,9 +2490,10 @@ function Olas({ capa }: { capa: 'lejos' | 'medio' | 'cerca' }) {
   const d = useMemo(() => {
     if (capa === 'lejos') {
       // Crestas finas en la franja del horizonte
-      return Array.from({ length: 9 }, (_, i) => {
-        const y = 12 + i * 10 + i * i * 0.6
-        return { linea: `M${perfil(y, [[2 + i * 0.4, 6 + i, i], [1.2, 13, i * 2]]).join(' L')}`, o: 0.18 + i * 0.03, w: 1.5 + i * 0.25 }
+      // 6 crestas (antes 9), con un vértice cada 24 px (antes 16)
+      return Array.from({ length: 6 }, (_, i) => {
+        const y = 12 + i * 15 + i * i * 1.2
+        return { linea: `M${perfil(y, [[2 + i * 0.6, 6 + i * 2, i], [1.2, 13, i * 2]]).join(' L')}`, o: 0.18 + i * 0.045, w: 1.5 + i * 0.38 }
       })
     }
     if (capa === 'medio') {
@@ -2132,21 +2636,28 @@ const SL_CAM_NOM = salonCam(0.5)
 const fTarjetaS = tramos([[TARJETA, 0.7], [TARJETA + 0.25, 1.05], [TARJETA + 0.45, 1]], [easeOut, easeInOut])
 const fTarjetaO = rampa(TARJETA, TARJETA + 0.3, easeOut)
 
+/** Momento desde el que el salón está montado y pintado (con opacidad 0,001) antes de verse. */
+const SALON_PRE = SALON - PRE
+
 function Salon() {
   const reduce = useContext(Reducido)
-  const o = useT(fSalonO)
-  const vis = useT((v) => (fSalonO(v) > 0 ? 'inherit' : 'hidden'))
-  // Cámara: avanza despacio por el pasillo hacia la pasajera, con el balanceo del barco
+  // Pre-pintado: desde SALON_PRE con opacidad 0,001 (pinta y rasteriza); se ve desde SALON − 0,15
+  const o = useT((v) => Math.max(fSalonO(v), v >= SALON_PRE && v < SALON ? 0.001 : 0))
+  const vis = useT((v) => (v >= SALON_PRE && v < V0 + 0.25 ? 'inherit' : 'hidden'))
+  // Cámara: avanza despacio por el pasillo hacia la pasajera, con el balanceo del barco. Durante el
+  // primer tramo del pre-pintado va a su pose final (la más cercana): así se rasteriza a la máxima
+  // resolución y el travelling solo reduce.
   const mundo = useT((v) => {
     if (reduce) return 'translate3d(0px, 0px, 200px)'
-    const c = salonCam(fDollySalon(v))
+    const c = salonCam(v < SALON_PRE + PRE_POSE ? 1 : fDollySalon(v))
     return `rotateZ(${ola(v) * 0.9}deg) translate3d(${c.x}px, ${ola(v, 0.9) * 7}px, ${c.z}px) rotateY(${c.ry}deg)`
   })
-  // El mar pasa por las ventanas hacia popa (lejos de la cámara); el horizonte sube y baja con el balanceo
+  // El mar pasa por las ventanas hacia popa (lejos de la cámara); el horizonte sube y baja con el
+  // balanceo. Por lado, un degradado CSS estático (cielo y mar) y una franja de destellos también en CSS
+  // (sin SVG): solo cambia su transform.
   const marIzq = useT((v) => (reduce ? 0 : mod(desplazamientoMar(v) * 4.2, PERIODO_MAR) - PERIODO_MAR))
   const marDer = useT((v) => (reduce ? 0 : -mod(desplazamientoMar(v) * 4.2, PERIODO_MAR)))
   const horizonte = useT((v) => (reduce ? 0 : ola(v, 0.4) * 22))
-  const sol = useT((v) => (reduce ? 0.8 : 0.72 + 0.28 * ola(v, 1.7)))
 
   return (
     <motion.div className="am-capa sl" style={{ opacity: o, visibility: vis, zIndex: 2 }}>
@@ -2163,9 +2674,7 @@ function Salon() {
                 tf={`translate3d(${lado === 'izq' ? -SL_EXT.x : SL_EXT.x}px, 0px, ${SL_EXT_CZ}px) rotateY(${lado === 'izq' ? 90 : -90}deg)`}
               >
                 <motion.div className="sl-exterior-mar" style={{ y: horizonte }}>
-                  <motion.div className="sl-olas" style={{ x: lado === 'izq' ? marIzq : marDer }}>
-                    <MarVentana ancho={SL_EXT_LARGO + PERIODO_MAR} />
-                  </motion.div>
+                  <motion.div className="sl-olas" style={{ x: lado === 'izq' ? marIzq : marDer, width: SL_EXT_LARGO + PERIODO_MAR }} />
                 </motion.div>
               </Plano>
             ))}
@@ -2174,10 +2683,10 @@ function Salon() {
             <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-techo" tf={`translate3d(0px, ${SL.techo}px, ${SL_CZ}px) rotateX(-90deg)`} />
             <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-suelo" tf={`translate3d(0px, ${SL.suelo}px, ${SL_CZ}px) rotateX(90deg)`}>
               <SueloSalon />
-              {/* Manchas de sol: capa propia dentro del suelo (solo cambia su opacidad) */}
-              <motion.div className="am-llena sl-sol" style={{ opacity: sol }}>
+              {/* Manchas de sol (estáticas: ya no parpadean con el balanceo) */}
+              <div className="am-llena sl-sol">
                 <SolSuelo />
-              </motion.div>
+              </div>
             </Plano>
             <Plano w={SL_LARGO} h={SL_ALTO} tf={`translate3d(${-SL.mitad}px, ${SL_CY}px, ${SL_CZ}px) rotateY(90deg)`}>
               <ParedSalon lado="izq" />
@@ -2244,8 +2753,10 @@ function Salon() {
 /** Tarjeta «En preparación» (la misma información que la pantalla del móvil). */
 function TarjetaPedido() {
   const reduce = useContext(Reducido)
-  const o = useT(fTarjetaO)
-  const sc = useT((v) => (reduce ? 1 : fTarjetaS(v)))
+  // Antes de aparecer queda a escala 1 y opacidad 0,001: se pinta durante el pre-pintado del salón
+  // (así su resolución queda fijada a escala 1 y el «pop» de entrada solo reduce)
+  const o = useT((v) => Math.max(0.001, fTarjetaO(v)))
+  const sc = useT((v) => (reduce || v < TARJETA ? 1 : fTarjetaS(v)))
   const y = useT((v) => (reduce ? 0 : Math.sin(v * 1.3) * 6))
   const prog = useT((v) => 0.2 + 0.5 * rampa(TARJETA + 0.3, V0 - 0.3, lineal)(v))
   return (
@@ -2478,29 +2989,6 @@ function SolSuelo() {
   )
 }
 
-/** Mar visto por las ventanas: destellos y crestas que se repiten cada PERIODO_MAR px. */
-function MarVentana({ ancho }: { ancho: number }) {
-  const trazos = useMemo(() => {
-    let s = 11
-    const r = () => {
-      s = (s * 16807) % 2147483647
-      return s / 2147483647
-    }
-    return Array.from({ length: 40 }, () => {
-      const d = Math.pow(r(), 1.7) // más densos y finos junto al horizonte
-      return { x: r() * PERIODO_MAR, y: 4 + d * 640, w: 12 + d * 140 + r() * 30, h: 1.5 + d * 4, o: 0.18 + r() * 0.35 }
-    })
-  }, [])
-  const copias = Math.ceil(ancho / PERIODO_MAR)
-  return (
-    <svg width={ancho} height={700} viewBox={`0 0 ${ancho} 700`} className="sl-olas-svg">
-      {Array.from({ length: copias }, (_, c) =>
-        trazos.map((t, i) => <rect key={`${c}-${i}`} x={c * PERIODO_MAR + t.x} y={t.y} width={t.w} height={t.h} rx={t.h / 2} fill="#e8f1ff" opacity={t.o} />),
-      )}
-    </svg>
-  )
-}
-
 /* ═════════════════════════ Interior 2: la cafetería (recogida) ═════════════════════════ */
 
 // Mundo de la cafetería: barra delante (frente en z = 0), barra trasera con la máquina de café y
@@ -2516,16 +3004,24 @@ const fB27O = rampa(B27, B27 + 0.12)
 const fRayoO = ventana(ESCANEO, ENTREGADO + 0.05, 0.12, 0.2)
 const fLedOk = ventana(ENTREGADO, ENTREGADO + 1.2, 0.05, 0.6)
 
+/** Momento desde el que la cafetería está montada y pintada (con opacidad 0,001) antes de verse. */
+const BARRA_PRE = BARRA - PRE
+/** Primer tramo del pre-pintado: cámara, bandeja y móvil en su pose final (máxima resolución). */
+const prePoseBarra = (v: number) => v >= BARRA_PRE && v < BARRA_PRE + PRE_POSE
+
 function Barra() {
   const reduce = useContext(Reducido)
-  const o = useT(fBarraO)
-  const vis = useT((v) => (fBarraO(v) > 0 ? 'inherit' : 'hidden'))
+  const o = useT((v) => Math.max(fBarraO(v), v >= BARRA_PRE ? 0.001 : 0))
+  const vis = useT((v) => (v >= BARRA_PRE ? 'inherit' : 'hidden'))
   const mundo = useT((v) => {
     if (reduce) return 'translate3d(0px, 0px, 100px)'
-    const u = fDollyBarra(v)
+    const u = prePoseBarra(v) ? 1 : fDollyBarra(v)
     return `rotateZ(${ola(v) * 0.45}deg) translate3d(${30 - 60 * u}px, ${ola(v, 0.9) * 4}px, ${200 * u}px)`
   })
-  const bandeja = useT((v) => `translate3d(${BR_BANDEJA_X}px, ${BR.encimera}px, ${reduce ? (v >= BANDEJA ? BANDEJA_Z[1] : BANDEJA_Z[0]) : fBandejaZ(v)}px)`)
+  const bandeja = useT(
+    (v) =>
+      `translate3d(${BR_BANDEJA_X}px, ${BR.encimera}px, ${reduce ? (v >= BANDEJA ? BANDEJA_Z[1] : BANDEJA_Z[0]) : prePoseBarra(v) ? BANDEJA_Z[1] : fBandejaZ(v)}px)`,
+  )
   const rayo = useT(fRayoO)
   const uid = useId().replace(/:/g, '')
   const led = useT(fLedOk)
@@ -2740,11 +3236,15 @@ function Vapor() {
 
 const fVaporFuerte = ventana(VAPOR, VAPOR + 2.1, 0.2, 0.5)
 
+/** Escala final de las bocanadas (su tamaño en CSS ya es ese: 70 px × 1,95). */
+const VAPOR_FIN = 1.95
+
 function Bocanada({ j, reduce }: { j: number; reduce: boolean }) {
   const fase = (v: number) => mod((v - VAPOR) / 1.1 + j / 5, 1)
   const y = useT((v) => -fase(v) * 190)
   const x = useT((v) => Math.sin(fase(v) * 5 + j) * 14)
-  const scale = useT((v) => 0.45 + fase(v) * 1.5)
+  // La bocanada se dibuja a su tamaño final (×VAPOR_FIN, en CSS) y crece hasta 1
+  const scale = useT((v) => (0.45 + fase(v) * 1.5) / VAPOR_FIN)
   const opacity = useT((v) => (reduce ? 0 : (0.12 + 0.88 * fVaporFuerte(v)) * Math.sin(Math.PI * fase(v)) * 0.6))
   return <motion.i style={{ x, y, scale, opacity }} />
 }
@@ -2786,6 +3286,9 @@ function MovilBarra() {
   const reduce = useContext(Reducido)
   const pose = useT((v) => {
     if (reduce) return 'translate3d(-470px, 40px, 0px) rotateX(6deg) rotateY(24deg) rotateZ(-3deg) scale(0.6)'
+    // Antes de subir a cuadro se pre-pinta (opacidad 0,001) ya en su sitio, para que no se rasterice
+    // de golpe al aparecer
+    if (v < BARRA + 0.85) return 'translate3d(-470px, 40px, 0px) rotateX(6deg) rotateY(24deg) rotateZ(-3deg) scale(0.6)'
     const flota = rampa(BARRA + 1.6, BARRA + 2.4)(v) * (1 - rampa(C0, C0 + 0.4)(v))
     const y = fRY(v) + flota * Math.sin(v * 1.25) * 8
     const rx = fRRX(v) + flota * Math.sin(v * 0.9) * 1.2
@@ -2793,7 +3296,9 @@ function MovilBarra() {
     return `translate3d(${fRX(v)}px, ${y}px, ${fRZ(v)}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${fRRZ(v)}deg) scale(${fRSC(v)})`
   })
   const reflejo = useT((v) => (reduce ? -150 : -fRRY(v) * 7 - fRRZ(v) * 6))
-  const opacidad = useT((v) => (reduce ? rampa(BARRA + 0.9, BARRA + 1.3)(v) * (1 - rampa(C0, C0 + 0.8)(v)) : fMovilRO(v)))
+  const opacidad = useT((v) =>
+    Math.max(v < BARRA + 0.9 ? 0.001 : 0, reduce ? rampa(BARRA + 0.9, BARRA + 1.3)(v) * (1 - rampa(C0, C0 + 0.8)(v)) : fMovilRO(v)),
+  )
   return (
     <motion.div className="am-capa m3-camara-mar" style={{ opacity: opacidad }}>
       <div className="m3-ancla">
@@ -2809,25 +3314,35 @@ function MovilBarra() {
 
 /* ═════════════════════════ Cierre ═════════════════════════ */
 
+/** El cierre se monta en «recoge» y se pre-pinta (opacidad 0,001, marca en su pose final) desde aquí. */
+const CIERRE_PRE = C0 - 1.6
+/** La marca entra en 3D en [C0 + 1,3, C0 + 2,6]. */
+const MARCA: [number, number] = [C0 + 1.3, C0 + 2.6]
+
 function Cierre() {
   const reduce = useContext(Reducido)
-  const fondo = useT(rampa(C0 + 0.3, C0 + 1.4))
+  // Pre-pintado: todo el cierre con opacidad 0,001 hasta C0 + 0,3, con el fondo y la marca ya en su
+  // estado final (así se rasterizan a escala 1 antes de verse)
+  const pre = (v: number) => v < C0 + 0.3
+  const capaO = useT((v) => (pre(v) ? 0.001 : 1))
+  const vis = useT((v) => (v >= CIERRE_PRE ? 'inherit' : 'hidden'))
+  const fondo = useT((v) => (pre(v) ? 1 : rampa(C0 + 0.3, C0 + 1.4)(v)))
   const marca = useT((v) => {
-    if (reduce) return 'none'
-    const u = rampa(C0 + 1.3, C0 + 2.6, cubicBezier(0.2, 0.7, 0.2, 1))(v)
+    if (reduce || pre(v) || v >= MARCA[1]) return 'none'
+    const u = rampa(MARCA[0], MARCA[1], cubicBezier(0.2, 0.7, 0.2, 1))(v)
     return `translateZ(${-500 * (1 - u)}px) rotateX(${38 * (1 - u)}deg) rotateY(${-20 * (1 - u)}deg)`
   })
-  const marcaO = useT(rampa(C0 + 1.3, C0 + 1.9))
-  // Nada del cierre se pinta antes de su momento (ni el fondo ni la marca, aunque estén a opacidad 0)
-  const vis = useT((v) => (v >= C0 + 0.3 ? 'inherit' : 'hidden'))
-  const marcaVis = useT((v) => (v >= C0 + 1.3 ? 'inherit' : 'hidden'))
-  const subrayado = useT(rampa(C0 + 2.0, C0 + 2.6, easeOut))
+  // Nunca 0 del todo antes de entrar (una capa a opacidad 0 puede soltar su rasterizado)
+  const marcaO = useT((v) => (pre(v) ? 1 : Math.max(0.001, rampa(MARCA[0], MARCA[0] + 0.6)(v))))
+  // `will-change` solo mientras se anima; al terminar se quita y la marca se repinta nítida a escala 1
+  const marcaWC = useT((v) => (v < MARCA[1] + 0.05 ? 'transform, opacity' : 'auto'))
+  const subrayado = useT((v) => (pre(v) ? 1 : rampa(C0 + 2.0, C0 + 2.6, easeOut)(v)))
   return (
-    <motion.div className="am-capa m3-cierre" style={{ zIndex: 4, visibility: vis }}>
+    <motion.div className="am-capa m3-cierre" style={{ zIndex: 4, visibility: vis, opacity: capaO }}>
       <motion.div className="am-capa m3-cierre-fondo" style={{ opacity: fondo }} />
       <div className="m3-cierre-contenido">
         <div className="m3-cierre-3d">
-          <motion.div className="m3-cierre-marca" style={{ transform: marca, opacity: marcaO, visibility: marcaVis }}>
+          <motion.div className="m3-cierre-marca" style={{ transform: marca, opacity: marcaO, willChange: marcaWC }}>
             Fred<span>OnBoard</span>
             <motion.i style={{ scaleX: subrayado }} />
           </motion.div>
