@@ -1401,8 +1401,8 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     pasos: 2,
     tiempo: '16:55–17:35',
     notas: [
-      'LLAMADA A LA ACCIÓN. «Todo lo que les hemos contado ya no es una idea: está desplegado. Una versión sencilla y abierta.»',
-      'Leed la promesa despacio, cerrando el hilo de «Les presentamos»: «Se lo prometimos: comprar más, esperar menos, sin añadir personal. Ahora pruébenlo.»',
+      'LLAMADA A LA ACCIÓN. «FredOnBoard ya está desplegado. Una versión sencilla y abierta.»',
+      'Leed la promesa despacio, cerrando el hilo de «Les presentamos»: «Hemos plantado cara al reto: comprar más, esperar menos, sin añadir personal. Ahora pongan a prueba la demo pidiendo y mirando en tiempo real.»',
       '(clic) Aparece el QR. «Saquen el móvil. Escaneen. Elijan un alias, el que quieran, y pidan. No hay que descargar nada ni registrarse.» Dejad el QR al menos 15 segundos en silencio.',
       'Primer pedido pactado: mirad al director de líneas. «¿Nos hacen el honor del primer pedido?» Si se presta, esperad a que confirme en su móvil. Si no, pide primero alguien del equipo con el alias «Carmen» para que la sala vea cómo funciona.',
       '(clic) «Y ahora, mírenlo llegar.» Pulsad «Abrir Demo Day»: la barra y el panel del manager se proyectan en directo. Buscad el alias del primer pedido y leedlo en voz alta.',
@@ -1414,10 +1414,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           <div>
             <Rotulo>Demo Day · ahora mismo</Rotulo>
             <h1 className="pr-h1">
-              Ya no es una idea: <em>está desplegado.</em>
+              FredOnBoard <em>ya está desplegado.</em>
             </h1>
             <p className="pr-lead">
-              Se lo prometimos: <b>comprar más, esperar menos, sin añadir personal.</b> Ahora pruébenlo: pidan y mírenlo llegar a la barra y al panel.
+              Hemos plantado cara al reto: <b>comprar más, esperar menos, sin añadir personal.</b> Ahora pongan a prueba la demo pidiendo y mirando en tiempo real.
             </p>
             <Revela ver={paso >= 2}>
               <Link className="pr-boton" to="/demoday" tabIndex={paso >= 2 ? 0 : -1}>

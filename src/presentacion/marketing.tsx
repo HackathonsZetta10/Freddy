@@ -5,7 +5,7 @@
 // Todo es maqueta HTML/CSS (sin imágenes, salvo el logotipo de Talento Canario). Lo que es propuesta o dato de
 // ejemplo se rotula como tal en pantalla. Solo se anima `transform` y `opacity`; con prefers-reduced-motion las
 // animaciones en bucle se detienen y se muestra un fotograma fijo. Estilos en marketing.css (prefijo mk-).
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { animate, motion, useReducedMotion } from 'framer-motion'
 import { QRCodeSVG } from 'qrcode.react'
 import type { Diapositiva } from './diapositivas'
@@ -286,7 +286,7 @@ function SPlus({ paso, activa }: P) {
         <div className="mk-plus-txt">
           <Rotulo>Así lo vemos · propuesta</Rotulo>
           <h2 className="pr-h2 mk-h2">
-            Dentro de lo suyo: <em>Fred. Olsen Plus</em>
+            Integración con la app <em>Fred. Olsen Plus</em>
           </h2>
           <p className="mk-lead">
             {miles(FO_OFICIAL.sociosPlus)} socios ya llevan su app en el bolsillo. FredOnBoard sería una tarjeta más dentro: <b>cero descargas nuevas.</b>
@@ -1363,9 +1363,62 @@ function Salon() {
   )
 }
 
-function SPantallas({ activa }: P) {
+/** Flecha amarilla de la pastilla «Este QR funciona» al QR de la tele (issue #39). Mide posiciones reales tras la entrada. */
+function FlechaQR({ raiz, activa }: { raiz: React.RefObject<HTMLDivElement>; activa: boolean }) {
+  const [d, setD] = useState<string | null>(null)
+  const quieto = !!useReducedMotion()
+  useLayoutEffect(() => {
+    const medir = () => {
+      const r = raiz.current
+      const pill = r?.querySelector('.mk-pant .pr-pastilla')
+      const qr = r?.querySelector('.mk-tv .der svg')
+      if (!r || !pill || !qr) return
+      const R = r.getBoundingClientRect()
+      const k = R.width / r.offsetWidth || 1 // el lienzo está escalado
+      const P = pill.getBoundingClientRect()
+      const Q = qr.getBoundingClientRect()
+      const x1 = (P.right - R.left) / k + 14
+      const y1 = (P.top + P.height / 2 - R.top) / k
+      const x2 = (Q.left - R.left) / k - 18
+      const y2 = (Q.top + Q.height / 2 - R.top) / k
+      setD(`M${x1} ${y1} C ${x1 + 220} ${y1}, ${x2 - 260} ${y2 + 40}, ${x2} ${y2}`)
+    }
+    medir()
+    const t = window.setTimeout(medir, 800) // tras la animación de entrada
+    window.addEventListener('resize', medir)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('resize', medir)
+    }
+  }, [raiz, activa])
+  if (!d) return null
   return (
-    <div className="pr-slide mk mk-pant">
+    <svg className="mk-flecha-qr" aria-hidden="true">
+      <defs>
+        <marker id="mk-punta" viewBox="0 0 12 12" refX="7" refY="6" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M1 1 L11 6 L1 11 Z" fill="var(--yellow, #ffcc00)" />
+        </marker>
+      </defs>
+      <motion.path
+        d={d}
+        fill="none"
+        stroke="var(--yellow, #ffcc00)"
+        strokeWidth={7}
+        strokeLinecap="round"
+        markerEnd="url(#mk-punta)"
+        initial={false}
+        animate={{ pathLength: activa || quieto ? 1 : 0, opacity: activa || quieto ? 1 : 0 }}
+        transition={{ duration: quieto ? 0 : 0.9, delay: quieto ? 0 : 0.9, ease: EASE }}
+      />
+    </svg>
+  )
+}
+
+function SPantallas({ activa }: P) {
+  const raiz = useRef<HTMLDivElement>(null)
+  return (
+    <div className="pr-slide mk mk-pant" ref={raiz}>
+      <FlechaQR raiz={raiz} activa={activa} />
       <div className="mk-pant-grid">
         <div className="mk-pant-txt">
           <Rotulo>Pantallas a bordo · propuesta</Rotulo>
@@ -1400,7 +1453,7 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     pasos: 2,
     tiempo: '10:50–11:20',
     notas: [
-      '[+0:00] DENTRO DE LO SUYO. «La respuesta corta a su pregunta: sí. Y es donde mejor funciona.» Señalad el móvil: «Es una maqueta, no su app real: así lo vemos.»',
+      '[+0:00] INTEGRACIÓN CON LA APP FRED. OLSEN PLUS. «La respuesta corta a su pregunta: sí. Y es donde mejor funciona.» Señalad el móvil: «Es una maqueta, no su app real: así lo vemos.»',
       `«Fred. Olsen Plus tiene ${miles(FO_OFICIAL.sociosPlus)} socios que ya llevan su app. Si FredOnBoard vive dentro, nadie tiene que descargar nada.»`,
       '(clic) «Carmen abre la app de siempre, toca la tarjeta y pide el desayuno con su franja de recogida.» (clic) «Y suma Plus Points con el pedido. Los puntos los calcula su sistema, no el nuestro.»',
       'Interacción pactada: «¿Quién tiene la app de Fred. Olsen en el móvil? Levanten la mano.» «Pues ya tendrían FredOnBoard.»',
