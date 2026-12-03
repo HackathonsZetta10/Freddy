@@ -1,4 +1,4 @@
-// Guion de la presentación FredOnBoard (Demo Day, 22-12-2026): diapositivas con sus datos y notas del orador.
+// Guion de la presentación FredOnBoard (Demo Day, 22-12-2026): diapositivas con sus datos.
 // Reglas: una idea por diapositiva; todas las cifras salen de src/data/*.ts, de las páginas de la web o del prototipo (src/proto).
 // El pie de cada diapositiva solo lleva el enlace «Más en …» a la web. Las cifras futuras se rotulan como objetivo o ejemplo.
 // Las diapositivas de marketing viven en ./marketing (DIAPOS_MARKETING) y se insertan tras la pregunta de marketing.
@@ -10,34 +10,29 @@ import AnuncioMovil from './AnuncioMovil'
 import { DIAPOS_MARKETING } from './marketing'
 import Icon from '../components/Icon'
 import { FerrySvg } from '../components/journey/Ferry'
-import { totales, franjas, derivados, eur, num, pct } from '../data/bajamar'
+import { totales, derivados, eur, num } from '../data/bajamar'
 import { benchmarkA, benchmarkB } from '../data/benchmarks'
-import { PILOTO_DEFECTO } from '../data/costes'
 import { FO_OFICIAL } from '../data/canarias'
 import { PIEZAS_CAMPANA } from '../data/campana'
 import { EQUIPO, type Miembro } from '../data/equipo'
 import { PERFILES as PERFILES_JOURNEY } from '../data/journey'
-import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, SEMANAS_PREP, SEMANAS_SERVICIO, diaLunes, faseDe, fechaCompleta, fechaCorta, fechaLarga, hitoDe, inicio, inicioServicio, mismoDia, rango } from './calendarioPiloto'
+import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, SEMANAS_PREP, SEMANAS_SERVICIO, diaLunes, faseDe, fechaCorta, fechaLarga, hitoDe, inicio, inicioServicio, mismoDia, rango } from './calendarioPiloto'
 
 export type Tema = 'oscura' | 'clara'
 export type Contexto = { paso: number; activa: boolean }
 export type Diapositiva = {
   id: string
-  /** Título corto para la vista del orador */
+  /** Título corto (etiqueta accesible de la diapositiva) */
   titulo: string
   tema: Tema
   /** Clics de revelado dentro de la diapositiva (0 = ninguno) */
   pasos: number
-  /** Tiempo acumulado objetivo, «m:ss–m:ss» */
-  tiempo: string
-  notas: string[]
   contenido: (c: Contexto) => ReactNode
   /** Oculta el pie de ruta (Santa Cruz → Agaete); p. ej., en una diapositiva a pantalla completa */
   sinPie?: boolean
 }
 
 /* ------------------------------------------------------------------ cifras (todas del repo) */
-const pesoManana = franjas[0].facturacion / totales.facturacion
 const nNavieras = benchmarkA.empresas.length // 17
 const nReferentes = benchmarkB.empresas.length // 39
 const nPiezas = PIEZAS_CAMPANA.length // 17
@@ -45,11 +40,6 @@ const urlVivo = () => window.location.href.split('#')[0] + '#/app/vivo'
 const diaDecision = HITOS.find((h) => h.id === 'decision')!.fecha
 const fasePrep = FASES.find((f) => f.id === 'prep')!
 const faseAnalisis = FASES.find((f) => f.id === 'analisis')!
-/** «Viernes 19 de febrero» (sin año) */
-const diaDecisionTexto = (() => {
-  const t = fechaCompleta(diaDecision).replace(/ de \d{4}$/, '')
-  return t.charAt(0).toUpperCase() + t.slice(1)
-})()
 /** Objetivo del piloto (Piloto.tsx, H3): venta por pasajero +10 % sobre la línea base */
 const OBJETIVO_PILOTO = 0.1
 const gastoObjetivo = totales.consumoPorPasajero * (1 + OBJETIVO_PILOTO)
@@ -576,129 +566,20 @@ function PanelPiloto({ paso }: { paso: number }) {
   )
 }
 
-/* «El reto, visto desde dentro»: una travesía de hoy en el Bajamar, con 3 momentos de fricción. Horas y frases de src/data/journey.ts */
-const pasoJourney = (perfil: 'pasajero' | 'barra', titulo: string) => {
+/* «Lo mismo, sin FredOnBoard»: los tres perfiles de «Les presentamos», tal como están hoy. Frases (`dolor`) de src/data/journey.ts */
+const dolorJourney = (perfil: 'pasajero' | 'barra' | 'manager', titulo: string) => {
   const p = PERFILES_JOURNEY.find((x) => x.id === perfil)!.pasos.find((x) => x.titulo === titulo)
   if (!p) throw new Error(`journey.ts: no encuentro «${titulo}» (${perfil})`)
-  return p
+  // la tarjeta ya lleva la etiqueta «Hoy»: se quita si la frase empieza por «Hoy …»
+  const d = p.dolor.replace(/^Hoy,?\s+/i, '')
+  return d.charAt(0).toUpperCase() + d.slice(1)
 }
-/** «Jueves · 08:40» → «08:40» */
-const horaDe = (hora: string) => hora.match(/\d{1,2}:\d{2}/)?.[0] ?? hora
-const minutos = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number)
-  return h * 60 + m
-}
-const pasosPasajero = PERFILES_JOURNEY.find((x) => x.id === 'pasajero')!.pasos
-const TRAV_INICIO = horaDe(pasosPasajero.find((x) => x.fase === 'Embarque')!.hora)
-const TRAV_FIN = horaDe(pasosPasajero[pasosPasajero.length - 1].hora)
-/** Posición (0..1) de una hora en la línea de la travesía */
-const enLinea = (hhmm: string) => (minutos(hhmm) - minutos(TRAV_INICIO)) / (minutos(TRAV_FIN) - minutos(TRAV_INICIO))
-
-type IcoMomento = 'cola' | 'reloj' | 'caja'
-const MOMENTOS: { reto: string; carril: 'pasajero' | 'barra'; ico: IcoMomento; hora: string; texto: string }[] = [
-  { reto: 'Comprar más', carril: 'pasajero', ico: 'cola', ...(({ hora, dolor }) => ({ hora: horaDe(hora), texto: dolor }))(pasoJourney('pasajero', 'Pide sin levantarse')) },
-  { reto: 'Esperar menos', carril: 'pasajero', ico: 'reloj', ...(({ hora, dolor }) => ({ hora: horaDe(hora), texto: dolor }))(pasoJourney('pasajero', 'Aviso y recogida en segundos')) },
-  { reto: 'Sin añadir personal', carril: 'barra', ico: 'caja', ...(({ hora, dolor }) => ({ hora: horaDe(hora), texto: dolor }))(pasoJourney('barra', 'Prepara sin interrupciones')) },
-]
-
-/** Iconos planos de cada momento (amarillo y blanco sobre navy) */
-function IcoTravesia({ ico }: { ico: IcoMomento }) {
-  const Y = C.yellow
-  return (
-    <svg viewBox="0 0 64 64" aria-hidden focusable="false">
-      {ico === 'cola' && (
-        <>
-          {[10, 26, 42].map((x, i) => (
-            <g key={x} opacity={i === 2 ? 1 : 0.55}>
-              <circle cx={x + 6} cy={22} r={6} fill={i === 2 ? Y : '#fff'} />
-              <path d={`M${x - 3} 50 a9 12 0 0 1 18 0Z`} fill={i === 2 ? Y : '#fff'} />
-            </g>
-          ))}
-          <path d="M6 56 h52" stroke="#fff" strokeWidth={3} strokeLinecap="round" opacity={0.5} />
-        </>
-      )}
-      {ico === 'reloj' && (
-        <>
-          <circle cx={32} cy={34} r={22} fill="none" stroke="#fff" strokeWidth={5} />
-          <path d="M32 20 v14 l9 7" stroke={Y} strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M26 7 h12" stroke="#fff" strokeWidth={5} strokeLinecap="round" />
-        </>
-      )}
-      {ico === 'caja' && (
-        <>
-          <rect x={14} y={10} width={30} height={14} rx={3} fill="#fff" />
-          <rect x={8} y={28} width={48} height={24} rx={4} fill={Y} />
-          {[16, 26, 36].map((x) => (
-            <rect key={x} x={x} y={34} width={6} height={5} rx={1} fill={C.navy} />
-          ))}
-          <rect x={46} y={34} width={4} height={12} rx={1} fill={C.navy} />
-          <path d="M4 56 h56" stroke="#fff" strokeWidth={3} strokeLinecap="round" opacity={0.5} />
-        </>
-      )}
-    </svg>
-  )
-}
-
-/** Línea de la travesía: embarque → llegada, con los momentos arriba (pasajero) y abajo (barra). */
-function TravesiaHoy({ paso }: { paso: number }) {
-  // Hueco de cada tarjeta, en % del ancho: termina un poco a la derecha de su marca; si ya hay una tarjeta en el carril, va a continuación.
-  const huecos: { left: number; right: number }[] = []
-  const finCarril: Record<string, number> = {}
-  MOMENTOS.forEach((m) => {
-    const x = enLinea(m.hora) * 100
-    const previo = finCarril[m.carril]
-    const h = previo === undefined ? { left: Math.max(24, x - 42), right: Math.max(0, 100 - x - 2) } : { left: previo + 2, right: 0 }
-    finCarril[m.carril] = 100 - h.right
-    huecos.push(h)
-  })
-  const ultimo = paso >= 1 ? enLinea(MOMENTOS[Math.min(paso, MOMENTOS.length) - 1].hora) : 0
-  return (
-    <div className="pr-viaje">
-      <div className="carril-et arriba">
-        <Icon name="users" size={30} /> El pasajero
-      </div>
-      <div className="carril-et abajo">
-        <Icon name="food" size={30} /> En la barra
-      </div>
-      <div className="linea">
-        <motion.div className="hecho" initial={false} animate={{ scaleX: ultimo }} transition={{ duration: 0.7, ease: EASE }} />
-        <motion.div className="barco" initial={false} animate={{ left: `${ultimo * 100}%`, x: ultimo > 0 ? -112 : 0 }} transition={{ duration: 0.7, ease: EASE }}>
-          <FerrySvg />
-        </motion.div>
-      </div>
-      <div className="extremo ini">
-        <b>{TRAV_INICIO}</b> Embarque · Santa Cruz
-      </div>
-      <div className="extremo fin">
-        <b>{TRAV_FIN}</b> Llegada · Agaete
-      </div>
-      {MOMENTOS.map((m, i) => {
-        const x = enLinea(m.hora) * 100
-        const ver = paso >= i + 1
-        return (
-          <div key={m.reto}>
-            <Revela ver={ver} className={`marca ${m.carril}`}>
-              <span className="pin" style={{ left: `${x}%` }} />
-              <span className="conector" style={{ left: `${x}%` }} />
-            </Revela>
-            <Revela ver={ver} retardo={0.1} className={`momento ${m.carril}`}>
-              <div className="caja-m" style={{ left: `${huecos[i].left}%`, right: `${huecos[i].right}%` }}>
-                <div className="cab">
-                  <span className="ico">
-                    <IcoTravesia ico={m.ico} />
-                  </span>
-                  <b className="h">{m.hora}</b>
-                  <span className="pild">{m.reto}</span>
-                </div>
-                <q>{m.texto}</q>
-              </div>
-            </Revela>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
+/** Mismo orden, iconos y colores que las tarjetas de «Les presentamos» */
+const PERFILES_HOY = [
+  { ico: 'phone', t: 'Pasajero', franja: 'amarilla', dolor: dolorJourney('pasajero', 'Pide sin levantarse') },
+  { ico: 'food', t: 'Barra', franja: 'navy', dolor: dolorJourney('barra', 'Prepara sin interrupciones') },
+  { ico: 'trend', t: 'Manager', franja: 'naranja', dolor: dolorJourney('manager', 'Sigue la travesía en vivo') },
+] as const
 
 /** Director de líneas · ticket: barra de hoy frente al objetivo del piloto (gasto por pasajero). */
 function BarrasObjetivo({ paso }: { paso: number }) {
@@ -1020,14 +901,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Gancho',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '0:00–0:35',
-    notas: [
-      'GANCHO. Empezad en silencio. Tres segundos con la pregunta en pantalla, mirando a la sala. No la leáis todavía.',
-      '«¿Cuántos de ustedes han hecho cola en la cafetería del Bajamar?» (clic) «Levanten la mano. Sin miedo.»',
-      'Si alguien la levanta: «¿Y cuánto tardaron? … Guarden ese recuerdo: dentro de un cuarto de hora van a pedir sin levantarse de esta silla.»',
-      'Si nadie la levanta: «Nadie. Normal: la mayoría de los pasajeros ni lo intenta. Ahora veremos cuántos.»',
-      'Antes de pulsar, despacio y mirando a la pantalla: «Ahora imaginen que mañana ya no hay cola.» (pasad) Arranca el anuncio.',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-gancho">
         <Logos />
@@ -1048,12 +921,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Anuncio en el móvil',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '0:35–1:30',
-    notas: [
-      'ANUNCIO. Dejad que corra (unos 50 segundos). No habléis encima hasta el zoom out final. La barra espaciadora lo pausa y lo reanuda (y, cuando ha terminado, vuelve a avanzar); → o clic avanzan siempre.',
-      'Cuando termine, encended la luz y una sola frase: «Esto es lo que vería Carmen en su móvil, de Santa Cruz a Agaete. Durante el próximo cuarto de hora, todos ustedes son Carmen.»',
-      'Si el anuncio no arranca, retroceded (←) y volved a avanzar (→): se reproduce cada vez que la diapositiva se hace visible.',
-    ],
     contenido: ({ activa }) => (
       <div className="pr-slide sin-margen">
         <div className="pr-anuncio">
@@ -1069,14 +936,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Les presentamos FredOnBoard',
     tema: 'clara',
     pasos: 0,
-    tiempo: '1:30–2:15',
-    notas: [
-      'PRESENTACIÓN. Una frase, despacio: «FredOnBoard es el compañero de viaje digital de Fred. Olsen Express.»',
-      'Señalad la línea del reto y leedla despacio: «Ustedes lo dijeron así: comprar más, esperar menos, sin añadir personal.» Pausa. «Ese es el criterio con el que queremos que nos juzguen hoy.»',
-      'Señalad las tarjetas de izquierda a derecha: «Tres perfiles, un mismo pedido. El pasajero pide sin levantarse y recoge sin cola. La barra lo recibe ordenado por franja. Y el manager ve el barco en vivo.»',
-      'Remate: «Comprar más, esperar menos, sin añadir personal. Esa frase la van a oír varias veces hoy, y al final les pediremos que la comprueben ustedes.»',
-      'Si os preguntan de dónde sale el reto: del resumen que publicó la prensa el 31 de octubre (PortalCruceros).',
-    ],
     contenido: () => (
       <div className="pr-slide">
         <Logos claro />
@@ -1114,42 +973,37 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     ),
   },
 
-  /* Contexto: el reto visto desde dentro (una travesía de hoy) */
+  /* Contexto: los mismos tres perfiles de «Les presentamos», tal como están hoy */
   {
     id: 'problema',
-    titulo: 'El reto, visto desde dentro',
+    titulo: 'Lo mismo, sin FredOnBoard',
     tema: 'oscura',
-    pasos: MOMENTOS.length,
-    tiempo: '2:15–3:15',
-    notas: [
-      `PUENTE CON LA ANTERIOR. «Acabamos de decir el reto en una frase. Esto ustedes lo ven en los números; nosotros nos fuimos a verlo desde dentro: una travesía de mañana en el Bajamar Express, de Santa Cruz a Agaete.» Señalad la línea: embarque a las ${TRAV_INICIO}, llegada a las ${TRAV_FIN}.`,
-      `(clic 1) COMPRAR MÁS. «${MOMENTOS[0].hora}. La pasajera quiere un café. Tiene que levantarse, hacer cola y, a veces, descubrir que lo que quería se ha agotado. Muchos no compran por eso: es una venta que ya estaba a bordo y se pierde.» Si preguntan por la cifra: con ${eur(totales.consumoPorPasajero, 2)} por pasajero y ${eur(totales.ticketMedio, 2)} de ticket medio, solo compra algo ≈ ${pct(derivados.tasaCompra)} de los pasajeros (cálculo propio, gasto por pasajero ÷ ticket medio).`,
-      `(clic 2) ESPERAR MENOS. «${MOMENTOS[1].hora}. Ha pedido. Y ahora espera de pie, junto a la barra, sin saber cuándo estará listo.» Si preguntan: el ${pct(pesoManana)} de la facturación es de mañana (${franjas[0].horas}), justo cuando se forma la cola.`,
-      `(clic 3) SIN AÑADIR PERSONAL. «Y a la misma hora, ${MOMENTOS[2].hora}, al otro lado de la barra: la tripulación toma nota, cobra y prepara a la vez. Eso es lo que alarga la cola, y no se arregla poniendo a más gente.» Si preguntan: ${totales.cafeterias} cafeterías para hasta ${num(totales.capacidadPax)} plazas en ${totales.duracionMin} minutos; ${eur(totales.facturacion)} en cuatro meses (ene–abr 2026).`,
-      'Pausa y leed el remate: «¿Alguien lo ha resuelto ya? Fuimos a mirar fuera.» Pasad a la siguiente. Cuidado al hablar: en el Bajamar no hay asiento asignado; decid «sin levantarse», «la mesa» o «el salón».',
-    ],
+    pasos: PERFILES_HOY.length,
     contenido: ({ paso }) => (
       <div className="pr-slide">
-        <Rotulo>El reto, visto desde dentro · Bajamar Express, hoy</Rotulo>
-        <h2 className="pr-h2" style={{ fontSize: 68, marginTop: 18 }}>
-          Una travesía de hoy, <em>momento a momento</em>
+        <Rotulo>Hoy · Bajamar Express, sin FredOnBoard</Rotulo>
+        <h2 className="pr-h2" style={{ maxWidth: 1400 }}>
+          Los mismos tres perfiles, <em>tal como están hoy</em>
         </h2>
-        <div className="pr-viaje-reto">
-          <span className="et">El reto</span>
-          {MOMENTOS.map((m, i) => (
-            <span key={m.reto} className={`parte${paso >= i + 1 ? ' on' : ''}`}>
-              {m.reto}
-            </span>
+        <div className="pr-tarjetas pr-roles pr-roles-hoy">
+          {PERFILES_HOY.map((r, i) => (
+            <Revela key={r.t} ver={paso >= i + 1}>
+              <Tarjeta franja={r.franja} className="pr-rol">
+                <span className={`ico f-${r.franja}`}>
+                  <Icon name={r.ico} size={92} />
+                </span>
+                <h3>{r.t}</h3>
+                <span className="hoy">Hoy</span>
+                <p>{r.dolor}</p>
+              </Tarjeta>
+            </Revela>
           ))}
         </div>
-        <Entra i={0}>
-          <TravesiaHoy paso={paso} />
-        </Entra>
-        <Revela ver={paso >= MOMENTOS.length} className="pr-puente-sig" retardo={0.6}>
+        <Revela ver={paso >= PERFILES_HOY.length} className="pr-puente-sig" retardo={0.6}>
           ¿Alguien lo ha resuelto ya? <em>Fuimos a mirar fuera →</em>
         </Revela>
         <Pie>
-          <Mas to="/journey">Producto › User journey</Mas> y <Mas to="/datos">Evidencia › Datos Bajamar</Mas>
+          <Mas to="/journey">Producto › User journey</Mas>
         </Pie>
       </div>
     ),
@@ -1161,13 +1015,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Lo que aprendimos del benchmark',
     tema: 'clara',
     pasos: 3,
-    tiempo: '3:15–4:25',
-    notas: [
-      `BENCHMARK. «Antes de diseñar nada, miramos fuera: ${nNavieras} navieras y ${nReferentes} referentes de Click & Collect. Tres cosas que aprendimos.»`,
-      `Interacción pactada: «¿Cuántas de esas ${nNavieras} navieras creen que dejan pedir comida a bordo con el móvil?» Esperad dos o tres respuestas. (clic) «Ninguna verificada. Cero. Serían los primeros.» Si preguntan: lo más cercano es el pre-pedido en la app de Molslinjen, en una sola ruta danesa.`,
-      '(clic) «Y a otros ya les funciona. Iberia Express con Immfly: +42 % de ticket medio al pedir desde el asiento. La preventa de LEVEL, +25 % de ingresos a bordo. Un estadio, el de los Tampa Bay Rays, +44 % de gasto por asistente.» Decidlo claro: «Son datos de los proveedores, sin auditar. Por eso les proponemos un piloto que lo mida de verdad.»',
-      `(clic) «Y se sabe cómo hacerlo: ${nReferentes} referentes de trenes, aviones, cruceros, estadios y restauración repiten tres claves: el pedido conectado a la caja, franjas de recogida y cierre anticipado. OUIGO, por ejemplo, cierra los pedidos 20 minutos antes de llegar. Y Starbucks aprendió por las malas que el pedido móvil sin límites crea colas para todos.»`,
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Lo que aprendimos del benchmark</Rotulo>
@@ -1236,13 +1083,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Giro: les hablamos a ustedes',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '4:25–5:05',
-    notas: [
-      'GIRO. Bajad el ritmo. «Hoy no vamos a hablar sobre pasajeros.» Pausa de dos segundos. «Hoy vamos a centrarnos en ustedes.»',
-      '(clic) Nombrad cada perfil mirando a esa persona o a ese grupo, uno a uno: «Director de líneas… directora de personas… servicios a bordo… marketing… y equipo de selección.»',
-      'Leed en voz alta la línea pequeña, sin prisa, mirando a la sala: «Anticipamos las preguntas clave que creemos que tienen, y queremos escuchar sus dudas e impresiones. Si no acertamos, corríjannos.» Decirlo rompe la cuarta pared: deja de ser un pitch y pasa a ser una conversación.',
-      '«Vamos a contestarlas una a una, con datos. Y si su pregunta es otra, nos la hacen en el Demo Day.»',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-giro">
         <Rotulo>Un cambio de planes</Rotulo>
@@ -1269,11 +1109,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Director de líneas: la pregunta',
     tema: 'clara',
     pasos: 0,
-    tiempo: '5:05–5:30',
-    notas: [
-      'DIRECTOR DE LÍNEAS. Hablad mirándole a él. Leed la pregunta en voz alta.',
-      `Interacción pactada: «Hoy el ticket medio del Bajamar es de ${eur(totales.ticketMedio, 2)} y el gasto por pasajero, ${eur(totales.consumoPorPasajero, 2)}. ¿Cuánto tendría que subir para que les interesara? No respondan todavía: les contestamos en tres partes. El ticket, el embarque y la flota.»`,
-    ],
     contenido: () => (
       <SoloPregunta
         perfil="el director de líneas"
@@ -1295,13 +1130,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Líneas · el ticket medio',
     tema: 'clara',
     pasos: 2,
-    tiempo: '5:30–6:25',
-    notas: [
-      `EL TICKET. «Hoy: ${eur(totales.ticketMedio, 2)} de ticket medio y ${eur(totales.consumoPorPasajero, 2)} de gasto por pasajero, con las ventas reales de enero a abril.»`,
-      `(clic) «El objetivo del piloto es un +10 % de venta por pasajero: de ${eur(totales.consumoPorPasajero, 2)} a ${eur(gastoObjetivo, 2)}, sin bajar el ticket medio. Es un objetivo, no una promesa: el piloto lo mide contra el Bañaderos, que hace de control.»`,
-      '(clic) «¿En qué nos basamos? En palancas que ya están en el prototipo: el pre-pedido antes de embarcar, los combos, como bollería más bebida caliente, y la sugerencia al pedir: si llevas café, te ofrece el combo. Y en que al sector ya le funciona, como vieron con Iberia Express. Nosotros nos marcamos un 10 %, prudente.»',
-      `Si preguntan por la inversión: está en la web, partida a partida: ${eur(PILOTO_DEFECTO.implantacion)} una vez y unos ${eur(PILOTO_DEFECTO.plataforma)} al mes; la licencia de Ágora, pendiente de presupuesto. El simulador de la web recalcula todo con las ventas reales.`,
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Para el director de líneas · 1 de 3 · El ticket medio</Rotulo>
@@ -1346,14 +1174,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Líneas · 0 cambios en el embarque',
     tema: 'clara',
     pasos: 3,
-    tiempo: '6:25–7:05',
-    notas: [
-      '«¿Y el embarque? No se toca.» Señalad la línea: a la izquierda, ANTES del embarque; la raya discontinua es la zarpada; a la derecha, DURANTE el trayecto, hasta que atraca.',
-      '(clic) «Se puede pedir en los dos tramos: ANTES, desde casa o desde el puerto, y DURANTE el trayecto, ya a bordo. Esta franja amarilla son los pedidos que siguen entrando mientras navegan.»',
-      `(clic) «Abajo, la cafetería. Al zarpar ya tiene los pre-pedidos: los prepara para las primeras franjas de ${PROTO.franjaMin} minutos y, al mismo tiempo, le entran los pedidos nuevos, que van a las franjas siguientes. Los dos flujos se solapan, sin colas: cada pasajero recoge en barra con su QR.» Señalad las flechas: la curva es la de los pre-pedidos; las rectas, las de los nuevos.`,
-      `(clic) «Y los pedidos se cierran ${PROTO.cierreAntesLlegada} minutos antes de atracar. Nada queda pendiente al desembarcar: la rotación del barco no cambia.» Así está configurado en el prototipo.`,
-      'Remate (solo de palabra): «Desde mayo tienen competencia en Tenerife–Gran Canaria. Esto es un diferencial de experiencia que hoy no tiene nadie en la ruta.»',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Para el director de líneas · 2 de 3 · El embarque</Rotulo>
@@ -1377,13 +1197,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Líneas · por oleadas',
     tema: 'oscura',
     pasos: 3,
-    tiempo: '7:05–7:45',
-    notas: [
-      '«¿Y si funciona? No se lanza en toda la flota de golpe: va por oleadas, buque a buque.»',
-      '«Primero, el piloto en el Bajamar.» (clic) «Después, su gemelo, el Bañaderos, que durante el piloto hace de control.»',
-      `(clic) «Luego, el resto de la alta velocidad: ${nAltaVelocidad} buques rápidos en total, con la misma plantilla del piloto.» (clic) «Y al final, el ferry y los miniferris, que necesitan su propio modo de servicio.»`,
-      '«El plan de implementación de la web da a esta fase de 6 a 12 meses. Y su flota movió 4 millones de pasajeros en 2025.»',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Para el director de líneas · 3 de 3 · La flota</Rotulo>
@@ -1418,15 +1231,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para la directora de personas',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '7:45–8:55',
-    notas: [
-      'DIRECTORA DE PERSONAS. Cambiad de orador si lo tenéis pactado; mirad a la directora.',
-      'Interacción pactada: «Si mañana le dijeran a la tripulación del Bajamar "llega una app", ¿qué cara pondrían?» Dejad que conteste o que sonría. «Exacto. Por eso empezamos por ellos.»',
-      '(clic) «Lo primero: no cambia ninguna función. El camarero sigue preparando y atendiendo como hoy. Lo único que cambia es por dónde entra el pedido: por la tablet de barra en lugar de por el mostrador, ya ordenado por franjas.»',
-      '«Y no es algo nuevo para ellos. Quien trabaja en restauración ya conoce el Click & Collect: la comida a domicilio, las cadenas de comida rápida… La curva de aprendizaje es corta.»',
-      '«Y la barra manda: si hay pico, pausa los pedidos de la app con un toque. Y si se acaba algo, lo marca como agotado igual de rápido. Las dos cosas ya funcionan en el prototipo.»',
-      'Remate, mirando a la directora: «Cualquier cambio de funciones lo hablaríamos con la representación de los trabajadores desde el primer día, como marca su convenio.» Queremos que la tripulación lo vea como un apoyo, no como un control.',
-    ],
     contenido: ({ paso }) => (
       <Perfil
         perfil="la directora de personas"
@@ -1455,14 +1259,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para servicios a bordo',
     tema: 'clara',
     pasos: 1,
-    tiempo: '8:55–9:35',
-    notas: [
-      'SERVICIOS A BORDO. Mirad al equipo de servicios a bordo.',
-      'Interacción pactada: «¿Quién de servicios a bordo ha cuadrado una caja después del pico de desayunos?» Esperad manos. «Pues esto no les añade una caja más que cuadrar.»',
-      '(clic) «Sin sistema paralelo: Ágora sigue mandando. FredOnBoard lee de su caja la carta, los precios y el stock, y escribe cada pedido como una venta más, con su método de pago.»',
-      '«Por lo que han publicado, están migrando a un nuevo programa de compras y ventas. Si el día de mañana la caja es otra, cambia el conector, no el servicio ni la barra.»',
-      '«¿Y quién cuadra? Nadie a mano: cada día se cruza con el cierre Z y las diferencias salen marcadas en el panel. Y si cae Starlink, el barco sigue pidiendo, porque el servidor va a bordo.»',
-    ],
     contenido: ({ paso }) => (
       <Perfil
         perfil="servicios a bordo"
@@ -1511,14 +1307,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Servicios · todo parametrizable',
     tema: 'clara',
     pasos: 3,
-    tiempo: '9:35–10:35',
-    notas: [
-      '«¿Se acaba algo? Se lo contamos con un ejemplo: esta mañana teníamos 10 bocadillos.»',
-      '(clic) «Se venden 5 en la caja de Ágora y 5 por la app. Como el stock es uno solo, el de su caja, en cuanto se acaban FredOnBoard deja de ofrecerlos.» Esto depende de la integración con Ágora.',
-      `(clic) «Pero no hace falta llegar a cero. Hay un umbral de seguridad: la app deja de vender cuando quedan ${PROTO.umbralStock}, que se quedan para la barra.» El umbral ya está en el prototipo y se cambia desde el panel del manager.`,
-      '(clic) «Y si quieren ir más allá, un cupo: solo un porcentaje del stock se ofrece por la app, para no pisar la venta en barra.» Moved el deslizador si queréis. Decidlo claro: «Este cupo es configurable: es un parámetro que fijaríamos con ustedes en la integración.»',
-      `Si sobra tiempo: en el prototipo también hay un tope de ${PROTO.topePorFranja} pedidos por franja y cafetería, y la mañana es el ${pct(pesoManana)} de la facturación, justo donde empieza el piloto.`,
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Para servicios a bordo · todo parametrizable</Rotulo>
@@ -1539,12 +1327,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para marketing: la pregunta',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '10:35–10:50',
-    notas: [
-      'MARKETING. Mirad al perfil de marketing y leed la pregunta.',
-      `Interacción pactada (si no la hacéis en las diapositivas siguientes): «¿Cuántos de ustedes son socios de Fred. Olsen Plus? Levanten la mano.» «Fred. Olsen Plus tiene ${num(FO_OFICIAL.sociosPlus)} socios. A todos queremos llegar sin pedirles que instalen nada.»`,
-      'Cuidado al hablar: On Board Club es el wifi y el entretenimiento a bordo; la fidelización es Fred. Olsen Plus. No los mezcléis.',
-    ],
     contenido: () => (
       <SoloPregunta perfil="marketing" pregunta="¿Vive en nuestra app y en Fred. Olsen Plus? ¿Qué datos nos da?" pie={<Mas to="/comunicacion">Lanzamiento › Plan de comunicación</Mas>} />
     ),
@@ -1559,16 +1341,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para el equipo de selección: nosotros',
     tema: 'clara',
     pasos: 1,
-    tiempo: '13:50–14:50',
-    notas: [
-      'EQUIPO DE SELECCIÓN. Aquí no evalúan solo la solución: os evalúan a vosotros. «No les vamos a contar adjetivos. Cada uno les va a decir en una frase qué ha hecho.»',
-      '(clic) Una frase por persona, cada uno al señalar su foto (rol + qué hizo en FredOnBoard + vínculo con Canarias):',
-      'Esther: «Soy Esther, data & AI engineer y project manager. He coordinado el equipo y la parte de datos e IA, y soy de Tenerife.»',
-      'Enrique Ghijs: «Soy Enrique, desarrollador fullstack y antropólogo. [Lo que hiciste en el proyecto: una pieza, una decisión o un problema resuelto], desde Canarias.»',
-      'Enrique Gómez: «Soy Enrique, estudiante de Ingeniería Informática en La Laguna. [Lo que hiciste en el proyecto].»',
-      'Raúl: «Soy Raúl, estudiante de Ingeniería Informática en La Laguna. [Lo que hiciste en el proyecto].»',
-      'Preparad y ensayad esa frase antes del día: concreta, no un adjetivo. Si falta alguien, la dice quien coordina.',
-    ],
     contenido: ({ paso }) => (
       <Perfil perfil="el equipo de selección" pregunta="¿Qué aportaría cada uno de ustedes a Fred. Olsen?" paso={paso} pastilla={null} pie={<Mas to="/?s=equipo">Inicio › Equipo</Mas>}>
         <div className="pr-equipo">
@@ -1590,12 +1362,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Un equipo con potencial',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '14:50–15:25',
-    notas: [
-      `«Y esto es lo que hicimos juntos en 24 horas: un prototipo funcional de tres perfiles, un benchmark de ${nNavieras} navieras y ${nReferentes} referentes, un plan de implementación, un piloto y un plan de comunicación con ${nPiezas} piezas.»`,
-      '(clic) «Y sabemos sacarle partido a la IA: el vídeo del principio, la campaña y esta misma presentación los hemos dirigido con ella. Nosotros decidimos qué contar y cómo; la IA nos ayudó a producirlo en días, no en semanas.»',
-      'Remate: «Talento canario que se queda en Canarias.» Si encaja con naturalidad: «Fred. Olsen ya incorporó a su plantilla a un participante de este programa. Nos encantaría ser los siguientes.»',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Un equipo con potencial</Rotulo>
@@ -1660,19 +1426,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'El piloto',
     tema: 'clara',
     pasos: PASOS_PILOTO.length,
-    tiempo: '15:25–16:55',
-    notas: [
-      `PILOTO (15:25–15:40). «No les pedimos que nos crean. Les pedimos seis semanas.» «Bajamar Express, una cafetería y la franja de mañana. ${SEMANAS_PREP} semanas de preparación y línea base, ${SEMANAS_SERVICIO} de servicio y una de análisis. Y un grupo de control: el Bañaderos Express.» Señalad el calendario y sus tres colores. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a la agenda de Fred. Olsen y a la de los proveedores.`,
-      `(clic 1 · hasta 15:55) «Paso 1: el ${fechaLarga(inicio)} arrancamos. Hasta el ${fechaLarga(fasePrep.hasta)} instalamos el conector de Ágora, el servidor y las tablets, y formamos a la barra. Y a la vez medimos cómo está hoy, sin FredOnBoard: la espera en barra y la venta por pasajero, en el Bajamar y en el Bañaderos. Esa es la línea base: la foto del antes.»`,
-      `(clic 2 · hasta 16:05) «Paso 2: el ${fechaLarga(inicioServicio)}, primer día con servicio. FredOnBoard arranca en el Bajamar; el Bañaderos sigue como siempre y hace de control.»`,
-      `(clic 3 · hasta 16:30) «Paso 3: ${SEMANAS_SERVICIO} semanas de servicio, hasta el ${fechaLarga(faseServicio.hasta)}. Medimos cuatro cosas: adopción, espera en barra, venta por pasajero y carga de la tripulación. La adopción empieza de cero; las otras tres se comparan con la línea base y con el Bañaderos.» Leed solo los titulares. «Los umbrales los fijamos juntos antes de empezar.»`,
-      `(clic 4 · hasta 16:40) «Paso 4: la semana del ${fechaLarga(faseAnalisis.desde)}, análisis. Comparamos los datos con la línea base y con el Bañaderos.»`,
-      `(clic 5 · hasta 16:55) Despacio: «Paso 5: ${diaDecisionTexto}. Ese día deciden ustedes, con datos. Tres salidas. Escalar, si lo que medimos alcanza los umbrales acordados. Ajustar y repetir, una sola vez y de dos a cuatro semanas. O parar. Y se puede parar cualquier semana, sin esperar al final.»`,
-      `Interacción pactada (en el paso 3 o en el 5): «¿Qué número tendrían que ver el ${fechaLarga(diaDecision)} para decir que sí? Apúntenlo.»`,
-      'Pausa. «Y para que no tengan que esperar a febrero para probarlo…» Pasad a la llamada a la acción.',
-      'Si preguntan cómo se mide algo que aún no se ha desplegado: la línea base no mide FredOnBoard, mide el barco tal como está hoy. Si preguntan por qué bastan dos semanas de preparación: lo que depende de terceros (licencia del módulo de integración de Ágora, acuerdos de recogida y pago) se pide antes del arranque.',
-      'Si preguntan por el ~10 % de la espera: es un ejemplo prudente. En el benchmark, un proveedor de navieras habla de hasta un 70 % menos de colas y, en estadios, Oracle estima +43 % de gasto si la espera baja a la mitad; son datos comerciales. La web del piloto propone umbrales de partida (p. ej., ≥ 5 % de adopción en las semanas 3 y 4 de servicio) para acordarlos con ustedes.',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>El piloto · Bajamar Express · franja de mañana · control: Bañaderos Express</Rotulo>
@@ -1699,15 +1452,6 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Llamada a la acción · Demo Day',
     tema: 'oscura',
     pasos: 2,
-    tiempo: '16:55–17:35',
-    notas: [
-      'LLAMADA A LA ACCIÓN. «FredOnBoard ya está desplegado. Una versión sencilla y abierta.»',
-      'Leed la promesa despacio, cerrando el hilo de «Les presentamos»: «Hemos plantado cara al reto: comprar más, esperar menos, sin añadir personal. Ahora pongan a prueba la demo pidiendo y mirando en tiempo real.»',
-      '(clic) Aparece el QR. «Saquen el móvil. Escaneen. Elijan un alias, el que quieran, y pidan. No hay que descargar nada ni registrarse.» Dejad el QR al menos 15 segundos en silencio.',
-      'Primer pedido pactado: mirad al director de líneas. «¿Nos hacen el honor del primer pedido?» Si se presta, esperad a que confirme en su móvil. Si no, pide primero alguien del equipo con el alias «Carmen» para que la sala vea cómo funciona.',
-      '(clic) «Y ahora, mírenlo llegar.» Pulsad «Abrir Demo Day»: la barra y el panel del manager se proyectan en directo. Buscad el alias del primer pedido y leedlo en voz alta.',
-      'Cierre: «¿Quién lo ha conseguido? Levanten el móvil.» A partir de aquí, 10 minutos de Demo Day y preguntas.',
-    ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <div className="pr-cta">

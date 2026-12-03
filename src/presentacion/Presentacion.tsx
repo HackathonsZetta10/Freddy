@@ -1,5 +1,5 @@
-// Presentación FredOnBoard (#/presentacion): lienzo 16:9 fijo, navegación por teclado, notas (N) y vista del orador (P)
-// sincronizada por BroadcastChannel. La URL refleja la diapositiva (?d=3).
+// Presentación FredOnBoard (#/presentacion): lienzo 16:9 fijo y navegación por teclado y clic.
+// La URL refleja la diapositiva (?d=3).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion'
@@ -9,11 +9,9 @@ import './presentacion.css'
 
 const ANCHO = 1920
 const ALTO = 1080
-const CANAL = 'fredonboard-presentacion'
 const TOTAL = DIAPOSITIVAS.length
 
 type Pos = { d: number; p: number }
-type Mensaje = { tipo: 'pos'; d: number; p: number } | { tipo: 'hola' }
 
 const acotar = (d: number) => Math.min(TOTAL - 1, Math.max(0, d))
 const pasosDe = (d: number) => DIAPOSITIVAS[d]?.pasos ?? 0
@@ -29,50 +27,21 @@ function anterior({ d, p }: Pos): Pos | null {
   return null
 }
 
-/** «12:10» → segundos */
-function segundos(t: string) {
-  const [m, s] = t.trim().split(':').map((x) => parseInt(x, 10))
-  return (m || 0) * 60 + (s || 0)
-}
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+/* ------------------------------------------------------------------ estado */
 
-/* ------------------------------------------------------------------ estado compartido */
-
-/** Posición actual, sincronizada con la URL (?d=) y con la otra ventana (BroadcastChannel). */
-function usePosicion(orador: boolean) {
+/** Posición actual, sincronizada con la URL (?d=). */
+function usePosicion() {
   const [params, setParams] = useSearchParams()
   const [pos, setPos] = useState<Pos>(() => {
     const d = parseInt(params.get('d') ?? '1', 10)
     return { d: acotar(Number.isNaN(d) ? 0 : d - 1), p: 0 }
   })
-  const canal = useRef<BroadcastChannel | null>(null)
-  const posRef = useRef(pos)
-  posRef.current = pos
 
   const ir = useCallback((n: Pos | null) => {
     if (!n) return
     const destino = { d: acotar(n.d), p: Math.max(0, Math.min(n.p, pasosDe(acotar(n.d)))) }
     setPos(destino)
-    canal.current?.postMessage({ tipo: 'pos', ...destino } satisfies Mensaje)
   }, [])
-
-  useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return
-    const c = new BroadcastChannel(CANAL)
-    canal.current = c
-    c.onmessage = (e: MessageEvent<Mensaje>) => {
-      const m = e.data
-      if (m?.tipo === 'pos') setPos({ d: acotar(m.d), p: Math.max(0, Math.min(m.p, pasosDe(acotar(m.d)))) })
-      // La ventana principal manda: cuando se abre la vista del orador, le dice dónde está
-      else if (m?.tipo === 'hola' && !orador) c.postMessage({ tipo: 'pos', ...posRef.current } satisfies Mensaje)
-    }
-    if (orador) c.postMessage({ tipo: 'hola' } satisfies Mensaje)
-    else c.postMessage({ tipo: 'pos', ...posRef.current } satisfies Mensaje)
-    return () => {
-      c.close()
-      canal.current = null
-    }
-  }, [orador])
 
   // La URL refleja la diapositiva (1-based)
   useEffect(() => {
@@ -95,10 +64,10 @@ function alternarPantallaCompleta() {
   else document.documentElement.requestFullscreen?.().catch(() => {})
 }
 
-/** Atajos comunes a las dos vistas. */
-function useTeclado(pos: Pos, ir: (p: Pos | null) => void, extra: Record<string, () => void>) {
-  const ref = useRef({ pos, ir, extra })
-  ref.current = { pos, ir, extra }
+/** Atajos de teclado: avanzar, retroceder, Inicio/Fin y F (pantalla completa). */
+function useTeclado(pos: Pos, ir: (p: Pos | null) => void) {
+  const ref = useRef({ pos, ir })
+  ref.current = { pos, ir }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Ya atendida por un componente de la diapositiva (p. ej. el espacio pausa el anuncio de la 2)
@@ -106,7 +75,7 @@ function useTeclado(pos: Pos, ir: (p: Pos | null) => void, extra: Record<string,
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-      const { pos: p, ir: go, extra: x } = ref.current
+      const { pos: p, ir: go } = ref.current
       switch (e.key) {
         case 'ArrowRight':
         case 'ArrowDown':
@@ -130,13 +99,9 @@ function useTeclado(pos: Pos, ir: (p: Pos | null) => void, extra: Record<string,
           go({ d: TOTAL - 1, p: pasosDe(TOTAL - 1) })
           return
       }
-      const k = e.key.toLowerCase()
-      if (k === 'f') {
+      if (e.key.toLowerCase() === 'f') {
         e.preventDefault()
         alternarPantallaCompleta()
-      } else if (x[k]) {
-        e.preventDefault()
-        x[k]()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -208,7 +173,7 @@ function Ruta({ d, claro }: { d: number; claro: boolean }) {
 }
 
 /** Lienzo 1920×1080 escalado al contenedor. */
-function Lienzo({ pos, activa, animar, onClick }: { pos: Pos; activa: boolean; animar: boolean; onClick?: (e: ReactMouseEvent) => void }) {
+function Lienzo({ pos, onClick }: { pos: Pos; onClick?: (e: ReactMouseEvent) => void }) {
   const cont = useRef<HTMLDivElement>(null)
   const esc = useEscala(cont)
   const s: Diapositiva = DIAPOSITIVAS[pos.d]
@@ -224,9 +189,9 @@ function Lienzo({ pos, activa, animar, onClick }: { pos: Pos; activa: boolean; a
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: animar ? 0.45 : 0 }}
+                transition={{ duration: 0.45 }}
               >
-                {s.contenido({ paso: pos.p, activa })}
+                {s.contenido({ paso: pos.p, activa: true })}
               </motion.div>
             </AnimatePresence>
             {!s.sinPie && <Ruta d={pos.d} claro={s.tema === 'clara'} />}
@@ -237,33 +202,14 @@ function Lienzo({ pos, activa, animar, onClick }: { pos: Pos; activa: boolean; a
   )
 }
 
-function Notas({ s }: { s: Diapositiva }) {
-  return (
-    <div className="pr-notas">
-      {s.notas.map((n, i) => (
-        <p key={i}>
-          {i === 0 && <span className="t">[{s.tiempo}]</span>}
-          {n}
-        </p>
-      ))}
-    </div>
-  )
-}
-
 /* ------------------------------------------------------------------ vista principal */
 
 function VistaPrincipal() {
-  const { pos, ir } = usePosicion(false)
-  const [notas, setNotas] = useState(false)
+  const { pos, ir } = usePosicion()
   const [ayuda, setAyuda] = useState(true)
   const raiz = useRef<HTMLDivElement>(null)
 
-  const abrirOrador = useCallback(() => {
-    const url = `${window.location.href.split('#')[0]}#/presentacion?orador=1&d=${pos.d + 1}`
-    window.open(url, 'fredonboard-orador', 'popup,width=1280,height=820')
-  }, [pos.d])
-
-  useTeclado(pos, ir, { n: () => setNotas((v) => !v), p: abrirOrador })
+  useTeclado(pos, ir)
 
   useEffect(() => {
     raiz.current?.focus()
@@ -279,155 +225,27 @@ function VistaPrincipal() {
   const s = DIAPOSITIVAS[pos.d]
   return (
     <div ref={raiz} className="pr-raiz" tabIndex={-1} aria-roledescription="presentación" aria-label={`Diapositiva ${pos.d + 1} de ${TOTAL}: ${s.titulo}`}>
-      <Lienzo pos={pos} activa animar onClick={alClic} />
+      <Lienzo pos={pos} onClick={alClic} />
       <div className={`pr-ayuda${ayuda ? '' : ' oculta'}`} aria-hidden>
-        → / espacio: avanzar (en el anuncio, espacio pausa) · ← retroceder · F pantalla completa · N notas · P vista del orador
+        → / espacio: avanzar (en el anuncio, espacio pausa) · ← retroceder · F pantalla completa
       </div>
-      {notas && (
-        <aside className="pr-notas-over" aria-label="Notas del orador">
-          <h2>
-            <span>
-              Notas · {pos.d + 1}/{TOTAL} · {s.titulo}
-              {s.pasos > 0 && ` · paso ${pos.p}/${s.pasos}`}
-            </span>
-            <span>N para ocultar</span>
-          </h2>
-          <Notas s={s} />
-        </aside>
-      )}
     </div>
-  )
-}
-
-/* ------------------------------------------------------------------ vista del orador */
-
-function VistaOrador() {
-  const { pos, ir } = usePosicion(true)
-  // Cronómetro: arranca al abrir la vista; se puede pausar y reiniciar
-  const [acumulado, setAcumulado] = useState(0)
-  const [desde, setDesde] = useState<number | null>(() => Date.now())
-  const [, setTic] = useState(0)
-  useEffect(() => {
-    const t = window.setInterval(() => setTic((x) => x + 1), 500)
-    return () => window.clearInterval(t)
-  }, [])
-  const transcurrido = (acumulado + (desde ? Date.now() - desde : 0)) / 1000
-  const pausar = () => {
-    if (desde) {
-      setAcumulado((a) => a + Date.now() - desde)
-      setDesde(null)
-    } else setDesde(Date.now())
-  }
-  const reiniciar = () => {
-    setAcumulado(0)
-    setDesde(desde ? Date.now() : null)
-  }
-
-  useTeclado(pos, ir, {})
-
-  useEffect(() => {
-    const antes = document.title
-    document.title = 'FredOnBoard · Vista del orador'
-    return () => {
-      document.title = antes
-    }
-  }, [])
-
-  const s = DIAPOSITIVAS[pos.d]
-  const sig = siguiente(pos)
-  const fin = segundos(s.tiempo.split('–')[1] ?? '15:00')
-  const tarde = transcurrido > fin
-
-  return (
-    <MotionConfig reducedMotion="always">
-      <div className="pr-orador">
-        <div className="pr-or-barra">
-          <span className="titulo">
-            Vista del orador · {pos.d + 1}/{TOTAL}
-            {s.pasos > 0 && ` · paso ${pos.p}/${s.pasos}`}
-          </span>
-          <span className={`pr-crono${tarde ? ' tarde' : ''}`} aria-live="off">
-            {mmss(transcurrido)}
-            <small>
-              objetivo {s.tiempo} · total {DIAPOSITIVAS[TOTAL - 1].tiempo.split('–')[1] ?? '16:00'}
-            </small>
-          </span>
-          <button type="button" onClick={pausar}>
-            {desde ? 'Pausar' : 'Reanudar'}
-          </button>
-          <button type="button" onClick={reiniciar}>
-            Reiniciar
-          </button>
-          <button type="button" onClick={() => ir(anterior(pos))} aria-label="Anterior">
-            ← Anterior
-          </button>
-          <button type="button" onClick={() => ir(siguiente(pos))} aria-label="Siguiente">
-            Siguiente →
-          </button>
-        </div>
-        <div className="pr-or-col">
-          <div className="pr-or-etq">
-            <span>Actual · {s.titulo}</span>
-            <span>clic para avanzar</span>
-          </div>
-          <div
-            className="pr-mini actual"
-            onClickCapture={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              ir(siguiente(pos))
-            }}
-          >
-            <Lienzo pos={pos} activa={false} animar={false} />
-          </div>
-          <div className="pr-or-lista" role="group" aria-label="Ir a la diapositiva">
-            {DIAPOSITIVAS.map((x, i) => (
-              <button key={x.id} type="button" className={i === pos.d ? 'on' : ''} title={x.titulo} onClick={() => ir({ d: i, p: 0 })}>
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="pr-or-col">
-          <div className="pr-or-etq">
-            <span>{sig ? (sig.d === pos.d ? 'Siguiente clic' : `Siguiente · ${DIAPOSITIVAS[sig.d].titulo}`) : 'Fin'}</span>
-          </div>
-          {sig ? (
-            <div
-              className="pr-mini"
-              onClickCapture={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                ir(sig)
-              }}
-            >
-              <Lienzo pos={sig} activa={false} animar={false} />
-            </div>
-          ) : (
-            <div className="pr-mini pr-mini-fin">Fin de la presentación · Demo Day</div>
-          )}
-          <div className="pr-or-notas">
-            <h3>{s.titulo}</h3>
-            <Notas s={s} />
-          </div>
-        </div>
-      </div>
-    </MotionConfig>
   )
 }
 
 /* ------------------------------------------------------------------ página */
 
 export default function Presentacion() {
-  const [params] = useSearchParams()
-  const orador = params.get('orador') === '1'
   useEffect(() => {
-    if (orador) return
     const antes = document.title
     document.title = 'FredOnBoard · Presentación'
     return () => {
       document.title = antes
     }
-  }, [orador])
-  return <MotionConfig reducedMotion="user">{orador ? <VistaOrador /> : <VistaPrincipal />}</MotionConfig>
+  }, [])
+  return (
+    <MotionConfig reducedMotion="user">
+      <VistaPrincipal />
+    </MotionConfig>
+  )
 }

@@ -1451,14 +1451,6 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Dentro de Fred. Olsen Plus',
     tema: 'clara',
     pasos: 2,
-    tiempo: '10:50–11:20',
-    notas: [
-      '[+0:00] INTEGRACIÓN CON LA APP FRED. OLSEN PLUS. «La respuesta corta a su pregunta: sí. Y es donde mejor funciona.» Señalad el móvil: «Es una maqueta, no su app real: así lo vemos.»',
-      `«Fred. Olsen Plus tiene ${miles(FO_OFICIAL.sociosPlus)} socios que ya llevan su app. Si FredOnBoard vive dentro, nadie tiene que descargar nada.»`,
-      '(clic) «Carmen abre la app de siempre, toca la tarjeta y pide el desayuno con su franja de recogida.» (clic) «Y suma Plus Points con el pedido. Los puntos los calcula su sistema, no el nuestro.»',
-      'Interacción pactada: «¿Quién tiene la app de Fred. Olsen en el móvil? Levanten la mano.» «Pues ya tendrían FredOnBoard.»',
-      'Cuidado: en el piloto se entra por el portal wifi de On Board Club y el QR de la mesa; la app y Plus son el paso al escalar. Los 12 puntos son un ejemplo.',
-    ],
     contenido: (c) => <SPlus {...c} />,
   },
   {
@@ -1466,15 +1458,6 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Los avisos que ya envían',
     tema: 'oscura',
     pasos: 3,
-    tiempo: '11:20–11:55',
-    notas: [
-      '[+0:30] LOS AVISOS. «No hace falta un canal nuevo: ya hablan con el pasajero varias veces antes de que suba al barco.» Señalad la línea de tiempo.',
-      '(clic) «Al comprar el billete, el email de confirmación… con un bloque más: pide tu desayuno antes de embarcar.»',
-      '(clic) «El día antes, el WhatsApp o el SMS del viaje, con una línea y un enlace corto.»',
-      '(clic) «Y ya a bordo, la push de la app. Cuando el pedido está listo, otro aviso.» Esperad a que aparezca la segunda notificación.',
-      'Interacción pactada: «¿Qué canal creen que convertirá más? Apuesten ahora; en el piloto lo sabremos.» Escuchad dos respuestas; la conversión por canal sale en la última diapositiva del bloque, la de KPIs.',
-      'Si preguntan: el email de compra y el aviso previo existen según el equipo; en la web pública no consta el recordatorio ni el proveedor de envíos. No prometáis ninguno.',
-    ],
     contenido: (c) => <SAvisos {...c} />,
   },
   {
@@ -1482,14 +1465,6 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Cartelería',
     tema: 'clara',
     pasos: 2,
-    tiempo: '11:55–12:25',
-    notas: [
-      '[+1:05] CARTELERÍA. Leed el titular despacio: «Pide sin levantarte. Recoge sin colas.» «Una sola idea, repetida en cada sitio.»',
-      '«El mupi, en la terminal de Santa Cruz, mientras se espera para embarcar. El QR es real: funciona.»',
-      '(clic) «La tarjeta de mesa, en el salón, a la altura de los ojos de quien está sentado.» (clic) «Y el vinilo en la barra: un único sitio para recoger, para que no se forme otra cola.»',
-      'Interacción pactada: «Si solo pudieran poner una de las tres, ¿cuál sería?» Escuchad. «Nosotros apostamos por la de mesa. El piloto mide los escaneos de cada una.»',
-      'Son propuestas en maqueta, no fotos reales de la terminal ni del barco.',
-    ],
     contenido: (c) => <SCarteleria {...c} />,
   },
   {
@@ -1497,12 +1472,6 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Pantallas a bordo',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '12:25–12:45',
-    notas: [
-      '[+1:35] PANTALLAS. «Y ya sentados en el salón, las pantallas, que ya gestiona Canal Mira.»',
-      'Interacción pactada: «Este QR funciona. Si tienen el móvil a mano, escaneen la pantalla.» Dejad cinco segundos.',
-      '«Un spot de 10 segundos en el circuito que ya existe, con las mismas piezas de la campaña: sin producción nueva.» Pasad a la siguiente.',
-    ],
     contenido: (c) => <SPantallas {...c} />,
   },
   {
@@ -1510,13 +1479,6 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Redes',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '12:45–13:15',
-    notas: [
-      '[+1:55] REDES. «Y fuera del barco, en sus redes.» Dejad que el reel dé una vuelta completa (10 s) sin hablar encima.',
-      '«Un reel corto para el joven y el residente digital, un carrusel que explica los tres pasos y LinkedIn para contar el talento canario.»',
-      'Interacción pactada: «¿Quién lleva las redes? ¿Lo subirían tal cual?» Si dice que no: «Perfecto: dígannos qué cambiarían. Está hecho para que lo toquen ustedes.»',
-      'Los likes, comentarios y textos son de ejemplo.',
-    ],
     contenido: (c) => <SRedes {...c} />,
   },
   {
@@ -1524,13 +1486,6 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · KPIs',
     tema: 'clara',
     pasos: 2,
-    tiempo: '13:15–13:50',
-    notas: [
-      '[+2:25] KPIs. «Para cerrar: cinco números para saber si funciona. No hay cifras inventadas: donde el plan del piloto no fija objetivo, lo fijaremos en el piloto.»',
-      `Recorred las tarjetas de izquierda a derecha, una frase cada una: «Adopción: qué parte del pasaje pide por la app; objetivo, el ${num(META_ADOPCION)} %. Conversión por canal: de cada canal, cuántos acaban pidiendo. Venta por pasajero, app frente a barra y frente al Bañaderos, sacada de Ágora: hoy el ticket medio en barra es de ${eur(totales.ticketMedio, 2)}; objetivo, un ${num(META_VENTA)} % más que el Bañaderos. Repetición: quién vuelve a pedir en otra travesía. Y la valoración, con una sola pregunta en el email después del viaje; objetivo, ${num(META_VALORACION)} sobre 5.»`,
-      `Señalad la franja de abajo: «¿Se acuerdan de la apuesta? Cuatro canales: el email de confirmación, el WhatsApp del día antes, el QR de la mesa y el portal wifi. ¿Cuál creen que convertirá más? Apuesten.» Pausa. (clic) «Lo sabremos desde el primer día de servicio: el ${fechaLarga(inicioServicio)}.»`,
-      '(clic) «Y no es otro panel más que mirar: podemos volcarlo en su Analytics y en Looker Studio, junto a lo que ya miden de Ads y Meta.» Es una propuesta: la integración está por definir.',
-    ],
     contenido: (c) => <SKpis {...c} />,
   },
 ]

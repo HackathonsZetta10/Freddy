@@ -100,7 +100,7 @@ for (const e of ESCENAS) {
   acumulado += e.dur
 }
 const TOTAL = acumulado // 51 s
-/** Fotograma que se muestra cuando la diapositiva no está activa (vista del orador, miniaturas). */
+/** Fotograma que se muestra cuando el anuncio no está activo. */
 const POSTER = INI.anuncio + 2.6
 
 function indiceEscena(s: number) {
@@ -809,7 +809,7 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     return () => ro.disconnect()
   }, [])
 
-  // Precarga de todas las imágenes al montar (también en la vista del orador y en las miniaturas),
+  // Precarga de todas las imágenes al montar,
   // para que nada aparezca a medio llegar; las stories van primero.
   useEffect(() => {
     PRECARGA.forEach(precargar)

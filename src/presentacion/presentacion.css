@@ -392,40 +392,9 @@
 .pr-ruta .contador { position: absolute; right: 120px; bottom: 42px; font-size: 16px; font-weight: 700; color: rgba(255,255,255,.55); letter-spacing: .08em; }
 .pr-ruta.claro .contador { color: var(--muted); }
 
-/* Notas superpuestas (N): fuera del lienzo, a tamaño de ventana */
-.pr-notas-over {
-  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(1100px, calc(100vw - 32px)); max-height: 46vh; overflow: auto;
-  background: rgba(7, 28, 69, .94); color: #fff; border: 1px solid rgba(255,255,255,.15); border-top: 4px solid var(--yellow); border-radius: 12px;
-  padding: 16px 20px; font-size: 16px; line-height: 1.5; z-index: 20; box-shadow: 0 12px 40px rgba(0,0,0,.45); user-select: text;
-}
-.pr-notas-over h2 { color: var(--yellow); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 8px; display: flex; justify-content: space-between; gap: 12px; }
-.pr-notas p { margin: 0 0 .6em; }
-.pr-notas .t { font-weight: 800; color: var(--yellow); margin-right: 6px; }
-
 /* Ayuda inicial */
 .pr-ayuda { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(7,28,69,.88); color: rgba(255,255,255,.85); font-size: 13px; padding: 6px 14px; border-radius: 999px; z-index: 20; pointer-events: none; transition: opacity .6s ease; }
 .pr-ayuda.oculta { opacity: 0; }
-
-/* ---------- Vista del orador ---------- */
-.pr-orador { position: fixed; inset: 0; background: #0a1430; color: #fff; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 16px; padding: 16px; font-family: 'Open Sans', system-ui, sans-serif; }
-.pr-or-barra { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.pr-or-barra .titulo { font-weight: 800; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--yellow); margin-right: auto; }
-.pr-or-barra button { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 7px 14px; font-weight: 700; font-size: 14px; }
-.pr-or-barra button:hover { background: rgba(255,255,255,.18); }
-.pr-or-barra button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
-.pr-crono { font-variant-numeric: tabular-nums; font-size: 34px; font-weight: 800; letter-spacing: .02em; }
-.pr-crono.tarde { color: #ff9d6b; }
-.pr-crono small { font-size: 14px; font-weight: 600; color: rgba(255,255,255,.6); margin-left: 8px; }
-.pr-or-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.pr-or-etq { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.6); display: flex; justify-content: space-between; }
-.pr-mini { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.12); cursor: pointer; }
-.pr-mini.actual { box-shadow: 0 0 0 3px var(--yellow); }
-.pr-mini-fin { display: grid; place-items: center; color: rgba(255,255,255,.6); font-weight: 700; }
-.pr-or-notas { flex: 1; min-height: 0; overflow: auto; background: rgba(255,255,255,.05); border-radius: 8px; padding: 16px 18px; font-size: 19px; line-height: 1.55; user-select: text; }
-.pr-or-notas h3 { color: #fff; font-size: 20px; margin: 0 0 10px; }
-.pr-or-lista { display: flex; gap: 6px; flex-wrap: wrap; }
-.pr-or-lista button { width: 34px; height: 30px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: rgba(255,255,255,.75); font-weight: 700; font-size: 13px; }
-.pr-or-lista button.on { background: var(--yellow); color: var(--navy); border-color: var(--yellow); }
 
 @media (prefers-reduced-motion: reduce) {
   .pr-ayuda { transition: none; }
@@ -478,3 +447,7 @@
 @media (prefers-reduced-motion: reduce) {
   .pr-viaje-reto .parte { transition: none; }
 }
+
+/* «Lo mismo, sin FredOnBoard»: tarjetas de perfil de «Les presentamos» en versión «hoy» sobre fondo oscuro */
+.pr-roles-hoy .pr-rol .hoy { display: inline-block; margin: 2px 0 10px; padding: 4px 14px; border-radius: 999px; background: #fde8e1; color: #b4400f; font-size: 18px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.pr-roles-hoy .pr-rol p { font-size: 26px; line-height: 1.35; }
