@@ -11,6 +11,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import type { Diapositiva } from './diapositivas'
 import { FO_OFICIAL } from '../data/canarias'
 import { totales, eur, num } from '../data/bajamar'
+import { HITOS, fechaLarga } from './calendarioPiloto'
 import './marketing.css'
 
 type P = { paso: number; activa: boolean }
@@ -285,10 +286,10 @@ function SPlus({ paso, activa }: P) {
         <div className="mk-plus-txt">
           <Rotulo>Así lo vemos · propuesta</Rotulo>
           <h2 className="pr-h2 mk-h2">
-            Dentro de lo vuestro: <em>Fred. Olsen Plus</em>
+            Dentro de lo suyo: <em>Fred. Olsen Plus</em>
           </h2>
           <p className="mk-lead">
-            {miles(FO_OFICIAL.sociosPlus)} socios ya llevan vuestra app en el bolsillo. FredOnBoard sería una tarjeta más dentro: <b>cero descargas nuevas.</b>
+            {miles(FO_OFICIAL.sociosPlus)} socios ya llevan su app en el bolsillo. FredOnBoard sería una tarjeta más dentro: <b>cero descargas nuevas.</b>
           </p>
           <ol className="mk-plus-pasos">
             {lista.map((t, i) => (
@@ -298,7 +299,7 @@ function SPlus({ paso, activa }: P) {
               </li>
             ))}
           </ol>
-          <p className="mk-nota">Maqueta genérica: no reproduce la interfaz real de vuestra app.</p>
+          <p className="mk-nota">Maqueta genérica: no reproduce la interfaz real de su app.</p>
         </div>
         <div className="mk-plus-escena">
           <div className="mk-plus-halo" />
@@ -331,7 +332,7 @@ function SPlus({ paso, activa }: P) {
   )
 }
 
-/* ================================================================== 2 · Los avisos que ya enviáis */
+/* ================================================================== 2 · Los avisos que ya envían */
 function Email() {
   return (
     <div className="mk-mail">
@@ -479,9 +480,9 @@ function SAvisos({ paso }: P) {
   ]
   return (
     <div className="pr-slide mk mk-avisos">
-      <Rotulo>Puntos de contacto que ya tenéis</Rotulo>
+      <Rotulo>Puntos de contacto que ya tienen</Rotulo>
       <h2 className="pr-h2 mk-h2">
-        Los avisos que ya enviáis, <em>con un botón más</em>
+        Los avisos que ya envían, <em>con un botón más</em>
       </h2>
       <div className="mk-linea">
         <div className="base" />
@@ -984,35 +985,26 @@ function SRedes({ activa }: P) {
 }
 
 /* ================================================================== 5 · KPIs */
-const CANALES = [
-  { t: 'Email de confirmación', v: 6 },
-  { t: 'WhatsApp del día antes', v: 12 },
-  { t: 'QR en la mesa', v: 18 },
-  { t: 'Portal wifi On Board Club', v: 9 },
-]
-const MAX_CANAL = 20
-const SEMANAS = [
-  { s: 'S3', v: 1.8 },
-  { s: 'S4', v: 3.6 },
-  { s: 'S5', v: 4.9 },
-  { s: 'S6', v: 5.4 },
-]
-const TICKET_APP = 6.1
-const pc = (n: number) => `${num(n, 1)} %`
+// Sin datos inventados: el panel es un esqueleto que «espera datos». Solo hay cifras reales (ticket de barra,
+// línea base ene–abr) y objetivos del plan del piloto (Piloto.tsx: adopción ≥ 5 %, valoración ≥ 4 de 5).
+const CANALES = ['Email de confirmación', 'WhatsApp del día antes', 'QR en la mesa', 'Portal wifi On Board Club']
+const SEMANAS = ['S3', 'S4', 'S5', 'S6']
+const META_ADOPCION = 5
+const META_VALORACION = 4
+const INICIO_SERVICIO = HITOS.find((h) => h.id === 'servicio')!.fecha
 
 function SKpis({ paso, activa }: P) {
-  const mejor = Math.max(...CANALES.map((c) => c.v))
   const ini = activa ? 'ini' : false
   return (
     <div className="pr-slide mk mk-kpis">
       <div className="mk-kpis-cab">
         <div>
-          <Rotulo>KPIs · lo que mediríais en el piloto</Rotulo>
+          <Rotulo>KPIs · lo que mediremos en el piloto</Rotulo>
           <h2 className="pr-h2 mk-h2">
-            Cada canal, <em>con su número</em>
+            Cada canal tendrá <em>su número</em>
           </h2>
         </div>
-        <span className="mk-ejemplo">Datos de ejemplo · así lo mediríais en el piloto</span>
+        <span className="mk-ejemplo">Así lo mediremos en el piloto</span>
       </div>
 
       <div className="mk-panel">
@@ -1023,30 +1015,26 @@ function SKpis({ paso, activa }: P) {
           <span className="chip">Control: Bañaderos Express</span>
         </div>
         <div className="mk-panel-rejilla">
-          {/* Conversión por canal */}
+          {/* Conversión por canal: esqueleto, sin datos */}
           <div className="mk-kpi conv">
             <div className="et">Conversión a pedido por canal</div>
             <div className="sub">pedidos ÷ personas que reciben o ven el canal</div>
             <div className="barras">
-              {CANALES.map((c, i) => (
-                <div key={c.t} className={`fila${paso >= 1 && c.v === mejor ? ' gana' : ''}`}>
-                  <span className="nom">{c.t}</span>
-                  <span className="pista">
-                    <motion.i
-                      initial={activa ? { scaleX: 0 } : false}
-                      animate={{ scaleX: paso >= 1 ? c.v / MAX_CANAL : 0 }}
-                      transition={{ duration: 1, ease: EASE, delay: paso >= 1 ? 0.1 + i * 0.12 : 0 }}
-                    />
+              {CANALES.map((t, i) => (
+                <div key={t} className="fila">
+                  <span className="nom">{t}</span>
+                  <span className="pista espera">
+                    <motion.i initial={ini && { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, ease: EASE, delay: 0.1 + i * 0.1 }} />
                   </span>
-                  <span className="val">{paso >= 1 ? <Cuenta de={0} a={c.v} activa={activa} retardo={0.1 + i * 0.12} dur={1} fmt={pc} /> : '?'}</span>
+                  <span className="val">?</span>
                 </div>
               ))}
             </div>
             <Revela ver={paso === 0} className="apuesta">
-              ¿Cuál convertirá más? <b>Apostad.</b>
+              ¿Cuál convertirá más? <b>Apuesten.</b>
             </Revela>
-            <Revela ver={paso >= 1} className="corona" retardo={0.9}>
-              En este ejemplo gana el QR de la mesa
+            <Revela ver={paso >= 1} className="corona" retardo={0.2}>
+              Lo sabremos en la semana 3 del piloto, a partir del {fechaLarga(INICIO_SERVICIO)}
             </Revela>
           </div>
 
@@ -1054,22 +1042,20 @@ function SKpis({ paso, activa }: P) {
           <div className="mk-kpi adop">
             <div className="izq">
               <div className="et">Adopción</div>
-              <div className="cifra">
-                <Cuenta de={0} a={5.4} dec={1} activa={activa} retardo={0.4} />
-                <small>%</small>
+              <div className="cifra vacia">—</div>
+              <div className="sub">de los pasajeros que piden por la app · se mide en el piloto</div>
+              <div className="objetivo">
+                Objetivo <b>≥ {num(META_ADOPCION)} %</b> · sem. 5–6
               </div>
-              <div className="sub">de los pasajeros pide por la app</div>
             </div>
             <div className="sem">
               <span className="meta">
-                <em>meta hito 1 ≥ 5 %</em>
+                <em>objetivo ≥ {num(META_ADOPCION)} %</em>
               </span>
-              {SEMANAS.map((s, i) => (
-                <span key={s.s} className="col">
-                  <span className="pista">
-                    <motion.i initial={ini && { scaleY: 0 }} animate={{ scaleY: s.v / 6 }} transition={{ duration: 0.9, ease: EASE, delay: 0.5 + i * 0.1 }} />
-                  </span>
-                  <span className="s">{s.s}</span>
+              {SEMANAS.map((sem) => (
+                <span key={sem} className="col">
+                  <span className="pista espera" />
+                  <span className="s">{sem}</span>
                 </span>
               ))}
             </div>
@@ -1078,51 +1064,51 @@ function SKpis({ paso, activa }: P) {
           {/* Ticket medio */}
           <div className="mk-kpi tick">
             <div className="et">Ticket medio</div>
-            {[
-              { t: 'App', val: TICKET_APP, cls: 'app' },
-              { t: 'Barra', val: totales.ticketMedio, cls: 'barra' },
-            ].map((r, i) => (
-              <div key={r.t} className={`par ${r.cls}`}>
-                <span className="nom">{r.t}</span>
-                <span className="pista">
-                  <motion.i initial={ini && { scaleX: 0 }} animate={{ scaleX: r.val / 7 }} transition={{ duration: 1, ease: EASE, delay: 0.6 + i * 0.12 }} />
-                </span>
-                <b>
-                  <Cuenta de={0} a={r.val} activa={activa} retardo={0.6 + i * 0.12} fmt={(n) => eur(n, 2)} />
-                </b>
-              </div>
-            ))}
-            <div className="sub">Barra: línea base real (ene–abr 2026)</div>
+            <div className="par app">
+              <span className="nom">App</span>
+              <span className="pista espera" />
+              <b>?</b>
+            </div>
+            <div className="par barra">
+              <span className="nom">Barra</span>
+              <span className="pista">
+                <motion.i initial={ini && { scaleX: 0 }} animate={{ scaleX: totales.ticketMedio / 7 }} transition={{ duration: 1, ease: EASE, delay: 0.6 }} />
+              </span>
+              <b>
+                <Cuenta de={0} a={totales.ticketMedio} activa={activa} retardo={0.6} fmt={(n) => eur(n, 2)} />
+              </b>
+            </div>
+            <div className="sub">
+              <span className="hoy">Hoy</span> Barra: línea base real (ene–abr 2026)
+            </div>
           </div>
 
           {/* Valoración */}
           <div className="mk-kpi val">
             <div className="et">Valoración tras el viaje</div>
-            <div className="cifra">
-              <Cuenta de={0} a={4.6} dec={1} activa={activa} retardo={0.7} />
-              <small>/ 5</small>
+            <div className="cifra vacia">
+              —<small>/ 5</small>
             </div>
             <div className="estrellas" aria-hidden>
               {[1, 2, 3, 4, 5].map((n) => (
                 <span key={n} className="e">
                   ★
-                  <motion.span className="l" initial={ini && { scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.5, ease: EASE, delay: 0.8 + n * 0.1 }}>
-                    <span style={{ width: `${Math.max(0, Math.min(1, 4.6 - (n - 1))) * 100}%` }}>★</span>
-                  </motion.span>
                 </span>
               ))}
             </div>
-            <div className="sub">meta ≥ 4 de 5</div>
+            <div className="sub">
+              se mide en el piloto · <span className="objetivo">Objetivo <b>≥ {num(META_VALORACION)} de 5</b></span>
+            </div>
           </div>
         </div>
       </div>
 
       <Revela ver={paso >= 2} className="mk-volcar">
-        <span className="t">Podemos volcarlo en vuestra analítica</span>
+        <span className="t">Podemos volcarlo en su analítica</span>
         <span className="fl">→</span>
         <span className="chip">Google Analytics</span>
         <span className="chip">Looker Studio</span>
-        <span className="d">junto a lo que ya medís de Ads y Meta. Integración por definir.</span>
+        <span className="d">junto a lo que ya miden de Ads y Meta. Integración por definir.</span>
       </Revela>
       <Pie s="kpis" />
     </div>
@@ -1130,6 +1116,17 @@ function SKpis({ paso, activa }: P) {
 }
 
 /* ================================================================== 6 · Pantallas a bordo */
+/** Taza de café para el último fotograma del spot. */
+const IcoTaza = () => (
+  <svg className="taza" viewBox="0 0 120 120" aria-hidden>
+    <path d="M44 14c-6 8 6 12 0 22M60 10c-6 8 6 12 0 22M76 14c-6 8 6 12 0 22" fill="none" stroke="#071c45" strokeWidth="5" strokeLinecap="round" opacity=".45" />
+    <path d="M18 46h76v22a30 30 0 0 1-30 30H48a30 30 0 0 1-30-30z" fill="#071c45" />
+    <path d="M94 54h6a12 12 0 0 1 0 24h-8" fill="none" stroke="#071c45" strokeWidth="8" />
+    <rect x="8" y="102" width="100" height="8" rx="4" fill="#071c45" />
+    <rect x="30" y="58" width="10" height="26" rx="5" fill="#fff" opacity=".25" />
+  </svg>
+)
+
 function STv({ activa }: { activa: boolean }) {
   const k = (n: number) => v({ '--k': n })
   return (
@@ -1150,41 +1147,54 @@ function STv({ activa }: { activa: boolean }) {
         <div className="mk-r-esc t2" style={k(1)}>
           <div className="txt">
             <span className="pop g" style={v({ '--i': 0 })}>
-              Pídelo desde
-              <br />
-              tu asiento.
+              Pídelo desde tu asiento.
             </span>
           </div>
-          <div className="franjas">
-            <span className="pop" style={v({ '--i': 1 })}>
-              08:15
+          <div className="pie">
+            <span className="pop m" style={v({ '--i': 1 })}>
+              Elige tu franja de recogida
             </span>
-            <span className="pop sel" style={v({ '--i': 2 })}>
-              08:30
-            </span>
-            <span className="pop" style={v({ '--i': 3 })}>
-              08:45
-            </span>
+            <div className="franjas">
+              <span className="pop" style={v({ '--i': 2 })}>
+                08:15
+              </span>
+              <span className="pop sel" style={v({ '--i': 3 })}>
+                08:30
+              </span>
+              <span className="pop" style={v({ '--i': 4 })}>
+                08:45
+              </span>
+            </div>
           </div>
         </div>
         <div className="mk-r-esc t3" style={k(2)}>
           <div className="txt">
             <span className="pop g" style={v({ '--i': 0 })}>
-              Te avisamos
-              <br />
-              cuando está listo.
+              Te avisamos cuando está listo.
+            </span>
+          </div>
+          <div className="pop aviso" style={v({ '--i': 2 })}>
+            <span className="ic">F</span>
+            <span>
+              <b>FredOnBoard · ahora</b>
+              Tu pedido está listo. Recógelo en barra.
             </span>
           </div>
         </div>
         <div className="mk-r-esc t4" style={k(3)}>
-          <div className="txt">
+          <div className="fila">
             <span className="pop xg" style={v({ '--i': 0 })}>
-              Sin colas.
+              Sin
+              <br />
+              colas.
             </span>
-            <span className="pop m" style={v({ '--i': 1 })}>
-              Recoge en barra · FredOnBoard
+            <span className="pop vis" style={v({ '--i': 1 })}>
+              <IcoTaza />
             </span>
           </div>
+          <span className="pop m" style={v({ '--i': 2 })}>
+            Pide desde el asiento · recoge en barra
+          </span>
         </div>
         <div className="mk-r-prog">
           <i />
@@ -1192,10 +1202,143 @@ function STv({ activa }: { activa: boolean }) {
       </div>
       <div className="der">
         <span className="et">Escanea y pide</span>
-        <QR size={150} />
+        <QR size={128} />
         <b>FredOnBoard</b>
       </div>
     </div>
+  )
+}
+
+/* Salón en perspectiva de un punto: lienzo de 1124 × 780 (el ancho de la columna), punto de fuga en (562, 300).
+   Un punto a profundidad s (1 = primer plano) con desplazamiento x, y se proyecta en (562 + x·s, 300 + y·s). */
+const SAL = { w: 1124, h: 780, fx: 562, fy: 300, fondo: 0.3125 }
+const pt = (x: number, y: number, s: number) => `${SAL.fx + x * s},${SAL.fy + y * s}`
+// Ojo a 480 px del suelo y a 300 del techo (en primer plano); butacas de 240 de alto
+const SUELO = 480
+const TECHO = -300
+const ZOCALO = 140
+const FILAS = [0.42, 0.54, 0.72, 1]
+const PLAZAS = [-505, -325, -145, 145, 325, 505]
+const OJOS_BUEY = [0.9, 0.74, 0.6]
+
+function Salon() {
+  const f = SAL.fondo
+  const M = SAL.w / 2
+  const luz = (x: number) => [pt(x - 24, TECHO, 0.95), pt(x + 24, TECHO, 0.95), pt(x + 8, TECHO, 0.36), pt(x - 8, TECHO, 0.36)].join(' ')
+  const pared = (X: number) => [pt(X, TECHO, 1), pt(X, TECHO, f), pt(X, SUELO, f), pt(X, SUELO, 1)].join(' ')
+  const zocalo = (X: number) => [pt(X, SUELO - ZOCALO, 1), pt(X, SUELO - ZOCALO, f), pt(X, SUELO, f), pt(X, SUELO, 1)].join(' ')
+  return (
+    <svg className="mk-salon-svg" viewBox={`0 0 ${SAL.w} ${SAL.h}`} preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <defs>
+        <linearGradient id="mk-s-techo" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#262d3a" />
+          <stop offset="1" stopColor="#4a546b" />
+        </linearGradient>
+        <linearGradient id="mk-s-fondo" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#dfe4ec" />
+          <stop offset="1" stopColor="#c3cbd8" />
+        </linearGradient>
+        <linearGradient id="mk-s-pi" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#c6cfdb" />
+          <stop offset="1" stopColor="#e6eaf1" />
+        </linearGradient>
+        <linearGradient id="mk-s-pd" x1="1" y1="0" x2="0" y2="0">
+          <stop offset="0" stopColor="#c6cfdb" />
+          <stop offset="1" stopColor="#e6eaf1" />
+        </linearGradient>
+        <linearGradient id="mk-s-suelo" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#4d5669" />
+          <stop offset="1" stopColor="#262b36" />
+        </linearGradient>
+        <linearGradient id="mk-s-mar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#bfe3fb" />
+          <stop offset=".5" stopColor="#8ec5ef" />
+          <stop offset=".52" stopColor="#2d6fb0" />
+          <stop offset="1" stopColor="#0f3d73" />
+        </linearGradient>
+        <linearGradient id="mk-s-resp" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2563c4" />
+          <stop offset="1" stopColor="#0b3478" />
+        </linearGradient>
+        {/* Butaca vista desde atrás, en unidades de primer plano, con el origen en el suelo y en el centro */}
+        <g id="mk-butaca">
+          <ellipse cx="0" cy="-2" rx="96" ry="12" fill="rgba(0,0,0,.28)" />
+          <rect x="-62" y="-44" width="14" height="44" rx="3" fill="#232833" />
+          <rect x="48" y="-44" width="14" height="44" rx="3" fill="#232833" />
+          <rect x="-76" y="-204" width="152" height="166" rx="26" fill="url(#mk-s-resp)" />
+          <rect x="-76" y="-62" width="152" height="24" rx="8" fill="#082459" />
+          <rect x="-52" y="-150" width="104" height="70" rx="10" fill="rgba(255,255,255,.07)" />
+          <rect x="-66" y="-192" width="10" height="120" rx="5" fill="rgba(255,255,255,.14)" />
+          <rect x="-90" y="-112" width="16" height="72" rx="6" fill="#363d4b" />
+          <rect x="74" y="-112" width="16" height="72" rx="6" fill="#363d4b" />
+          <rect x="-92" y="-116" width="20" height="12" rx="5" fill="#4b5568" />
+          <rect x="72" y="-116" width="20" height="12" rx="5" fill="#4b5568" />
+          <rect x="-52" y="-240" width="104" height="60" rx="18" fill="#f4f6fa" stroke="#d3d9e3" strokeWidth="2" />
+          <rect x="-52" y="-196" width="104" height="10" rx="4" fill="#dfe4ec" />
+          <rect x="-20" y="-224" width="40" height="6" rx="3" fill="#ffcc00" />
+        </g>
+      </defs>
+
+      {/* Techo con dos líneas de luz que fugan hacia el fondo */}
+      <polygon points={[pt(-M, TECHO, 1), pt(M, TECHO, 1), pt(M, TECHO, f), pt(-M, TECHO, f)].join(' ')} fill="url(#mk-s-techo)" />
+      {[-430, 430].map((x) => (
+        <g key={x}>
+          <polygon points={luz(x)} fill="rgba(255,240,200,.25)" stroke="rgba(255,240,200,.25)" strokeWidth="14" strokeLinejoin="round" />
+          <polygon points={luz(x)} fill="#fff6e0" />
+        </g>
+      ))}
+
+      {/* Pared del fondo, paredes laterales, zócalo con pasamanos y suelo con pasillo central */}
+      <rect x={SAL.fx - M * f} y={SAL.fy + TECHO * f} width={SAL.w * f} height={(SUELO - TECHO) * f} fill="url(#mk-s-fondo)" />
+      <rect x={SAL.fx - M * f} y={SAL.fy + (SUELO - ZOCALO) * f} width={SAL.w * f} height={ZOCALO * f} fill="#3b4863" />
+      <polygon points={pared(-M)} fill="url(#mk-s-pi)" />
+      <polygon points={pared(M)} fill="url(#mk-s-pd)" />
+      <polygon points={zocalo(-M)} fill="#3b4863" />
+      <polygon points={zocalo(M)} fill="#3b4863" />
+      {[-M, M].map((X) => (
+        <line key={X} x1={SAL.fx + X} y1={SAL.fy + SUELO - ZOCALO} x2={SAL.fx + X * f} y2={SAL.fy + (SUELO - ZOCALO) * f} stroke="#f4f6fa" strokeWidth="5" />
+      ))}
+      <polygon points={[pt(-M, SUELO, f), pt(M, SUELO, f), pt(M, SUELO, 1), pt(-M, SUELO, 1)].join(' ')} fill="url(#mk-s-suelo)" />
+      <polygon points={[pt(-60, SUELO, f), pt(60, SUELO, f), pt(60, SUELO, 1.2), pt(-60, SUELO, 1.2)].join(' ')} fill="#1d3a70" opacity=".55" />
+
+      {/* Ojos de buey: una sola fila a la altura de los ojos en cada pared lateral, con el mar al otro lado */}
+      {[-M, M].map((X) =>
+        OJOS_BUEY.map((s) => {
+          const hacia = X < 0 ? 1 : -1
+          const cx = SAL.fx + X * s
+          const cy = SAL.fy - 12 * s
+          const ry = 54 * s
+          const rx = 34 * s
+          const gx = cx + hacia * 5 * s
+          return (
+            <g key={`${X}-${s}`}>
+              <ellipse cx={cx} cy={cy} rx={rx + 9 * s} ry={ry + 9 * s} fill="#f7f9fc" stroke="#b7c1cf" strokeWidth={2 * s} />
+              <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="#8f9bb0" />
+              <ellipse cx={gx} cy={cy} rx={rx - 2 * s} ry={ry - 3 * s} fill="url(#mk-s-mar)" />
+              <ellipse cx={gx} cy={cy} rx={rx - 2 * s} ry={ry - 3 * s} fill="none" stroke="rgba(0,0,0,.22)" strokeWidth={4 * s} />
+              <path d={`M${gx - rx * 0.45} ${cy - ry * 0.5} q${rx * 0.25} ${-ry * 0.2} ${rx * 0.5} ${-ry * 0.12}`} stroke="rgba(255,255,255,.75)" strokeWidth={3 * s} fill="none" strokeLinecap="round" />
+            </g>
+          )
+        }),
+      )}
+
+      {/* Barras de las que cuelga la pantalla */}
+      {[-170, 170].map((x) => (
+        <g key={x}>
+          <rect x={SAL.fx + x - 5} y={0} width={10} height={70} fill="#2a303b" />
+          <rect x={SAL.fx + x - 14} y={0} width={28} height={8} rx={2} fill="#1b1f27" />
+        </g>
+      ))}
+
+      {/* Filas de butacas, de la del fondo a la primera, alineadas hacia la pantalla; las del fondo, algo veladas */}
+      {FILAS.map((s) => (
+        <g key={s} style={s < 1 ? { filter: `saturate(${1 - (1 - s) * 0.6}) brightness(${1 + (1 - s) * 0.3})` } : undefined}>
+          {PLAZAS.map((x) => (
+            <use key={x} href="#mk-butaca" transform={`translate(${SAL.fx + x * s} ${SAL.fy + SUELO * s}) scale(${s})`} />
+          ))}
+        </g>
+      ))}
+    </svg>
   )
 }
 
@@ -1209,38 +1352,13 @@ function SPantallas({ activa }: P) {
             Y en las pantallas <em>del salón</em>
           </h2>
           <p className="mk-lead">Un spot de 10 segundos en el circuito que ya gestiona Canal Mira, con el QR siempre a la vista.</p>
-          <span className="pr-pastilla">Este QR funciona: escanéalo</span>
+          <span className="pr-pastilla">Este QR funciona: escanéenlo</span>
         </div>
         <Entra i={0} className="mk-salon">
-          <div className="techo">
-            <i />
-            <i />
-            <i />
-          </div>
-          <div className="pared" />
-          <div className="ventanas izq">
-            <i />
-            <i />
-          </div>
-          <div className="ventanas der">
-            <i />
-            <i />
-          </div>
-          <div className="soporte" />
+          <Salon />
           <div className="mk-tv">
             <STv activa={activa} />
             <span className="reflejo" />
-          </div>
-          <div className="suelo" />
-          <div className="fila f2">
-            {Array.from({ length: 7 }, (_, i) => (
-              <i key={i} />
-            ))}
-          </div>
-          <div className="fila f1">
-            {Array.from({ length: 5 }, (_, i) => (
-              <i key={i} />
-            ))}
           </div>
           <div className="mk-esc-et">
             <b>Pantalla del salón</b> Spot en bucle · maqueta
@@ -1259,28 +1377,28 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Dentro de Fred. Olsen Plus',
     tema: 'clara',
     pasos: 2,
-    tiempo: '11:05–11:35',
+    tiempo: '10:50–11:20',
     notas: [
-      '[+0:00] DENTRO DE LO VUESTRO. «La respuesta corta a vuestra pregunta: sí. Y es donde mejor funciona.» Señalad el móvil: «Es una maqueta, no vuestra app real: así lo vemos.»',
-      `«Fred. Olsen Plus tiene ${miles(FO_OFICIAL.sociosPlus)} socios que ya llevan vuestra app. Si FredOnBoard vive dentro, nadie tiene que descargar nada.»`,
-      '(clic) «Carmen abre la app de siempre, toca la tarjeta y pide el desayuno con su franja de recogida.» (clic) «Y suma Plus Points con el pedido. Los puntos los calcula vuestro sistema, no el nuestro.»',
-      'Interacción pactada: «¿Quién tiene la app de Fred. Olsen en el móvil? Levantad la mano.» «Pues ya tendríais FredOnBoard.»',
+      '[+0:00] DENTRO DE LO SUYO. «La respuesta corta a su pregunta: sí. Y es donde mejor funciona.» Señalad el móvil: «Es una maqueta, no su app real: así lo vemos.»',
+      `«Fred. Olsen Plus tiene ${miles(FO_OFICIAL.sociosPlus)} socios que ya llevan su app. Si FredOnBoard vive dentro, nadie tiene que descargar nada.»`,
+      '(clic) «Carmen abre la app de siempre, toca la tarjeta y pide el desayuno con su franja de recogida.» (clic) «Y suma Plus Points con el pedido. Los puntos los calcula su sistema, no el nuestro.»',
+      'Interacción pactada: «¿Quién tiene la app de Fred. Olsen en el móvil? Levanten la mano.» «Pues ya tendrían FredOnBoard.»',
       'Cuidado: en el piloto se entra por el portal wifi de On Board Club y el QR de la mesa; la app y Plus son el paso al escalar. Los 12 puntos son un ejemplo.',
     ],
     contenido: (c) => <SPlus {...c} />,
   },
   {
     id: 'mk-avisos',
-    titulo: 'Marketing · Los avisos que ya enviáis',
+    titulo: 'Marketing · Los avisos que ya envían',
     tema: 'oscura',
     pasos: 3,
-    tiempo: '11:35–12:10',
+    tiempo: '11:20–11:55',
     notas: [
-      '[+0:30] LOS AVISOS. «No hace falta un canal nuevo: ya habláis con el pasajero varias veces antes de que suba al barco.» Señalad la línea de tiempo.',
+      '[+0:30] LOS AVISOS. «No hace falta un canal nuevo: ya hablan con el pasajero varias veces antes de que suba al barco.» Señalad la línea de tiempo.',
       '(clic) «Al comprar el billete, el email de confirmación… con un bloque más: pide tu desayuno antes de embarcar.»',
       '(clic) «El día antes, el WhatsApp o el SMS del viaje, con una línea y un enlace corto.»',
       '(clic) «Y ya a bordo, la push de la app. Cuando el pedido está listo, otro aviso.» Esperad a que aparezca la segunda notificación.',
-      'Interacción pactada: «¿Qué canal creéis que convertirá más? Apostad ahora; en el piloto lo sabremos.» Escuchad dos respuestas; la conversión sale dentro de tres diapositivas.',
+      'Interacción pactada: «¿Qué canal creen que convertirá más? Apuesten ahora; en el piloto lo sabremos.» Escuchad dos respuestas; la conversión sale dentro de tres diapositivas.',
       'Si preguntan: el email de compra y el aviso previo existen según el equipo; en la web pública no consta el recordatorio ni el proveedor de envíos. No prometáis ninguno.',
     ],
     contenido: (c) => <SAvisos {...c} />,
@@ -1290,12 +1408,12 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Cartelería',
     tema: 'clara',
     pasos: 2,
-    tiempo: '12:10–12:40',
+    tiempo: '11:55–12:25',
     notas: [
       '[+1:05] CARTELERÍA. Leed el titular despacio: «Pide sin levantarte. Recoge sin colas.» «Una sola idea, repetida en cada sitio.»',
       '«El mupi, en la terminal de Santa Cruz, mientras se espera para embarcar. El QR es real: funciona.»',
       '(clic) «La tarjeta de mesa, en el salón, a la altura de los ojos de quien está sentado.» (clic) «Y el vinilo en la barra: un único sitio para recoger, para que no se forme otra cola.»',
-      'Interacción pactada: «Si solo pudierais poner una de las tres, ¿cuál sería?» Escuchad. «Nosotros apostamos por la de mesa. El piloto mide los escaneos de cada una.»',
+      'Interacción pactada: «Si solo pudieran poner una de las tres, ¿cuál sería?» Escuchad. «Nosotros apostamos por la de mesa. El piloto mide los escaneos de cada una.»',
       'Son propuestas en maqueta, no fotos reales de la terminal ni del barco.',
     ],
     contenido: (c) => <SCarteleria {...c} />,
@@ -1305,11 +1423,11 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Redes',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '12:40–13:15',
+    tiempo: '12:25–13:00',
     notas: [
       '[+1:35] REDES. Dejad que el reel dé una vuelta completa (10 s) sin hablar encima.',
       '«Un reel corto para el joven y el residente digital, un carrusel que explica los tres pasos y LinkedIn para contar el talento canario.»',
-      'Interacción pactada: «¿Quién lleva las redes? ¿Lo subiríais tal cual?» Si dice que no: «Perfecto: decidnos qué cambiaríais. Está hecho para que lo toquéis vosotros.»',
+      'Interacción pactada: «¿Quién lleva las redes? ¿Lo subirían tal cual?» Si dice que no: «Perfecto: dígannos qué cambiarían. Está hecho para que lo toquen ustedes.»',
       'Los likes, comentarios y textos son de ejemplo.',
     ],
     contenido: (c) => <SRedes {...c} />,
@@ -1319,12 +1437,12 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · KPIs',
     tema: 'clara',
     pasos: 2,
-    tiempo: '13:15–13:45',
+    tiempo: '13:00–13:30',
     notas: [
-      '[+2:10] KPIs. «Datos de ejemplo, lo pone arriba: así lo mediríais en el piloto.»',
-      `«Adopción, con la meta del 5 % de la hipótesis H1. Ticket medio de la app frente a la barra; la barra es la línea base real, ${eur(totales.ticketMedio, 2)}. Y la valoración tras el viaje.»`,
-      '(clic) «¿Os acordáis de la apuesta? Aquí está la conversión por canal.» Pausa. «En este ejemplo gana el QR de la mesa. Quien haya apostado por él, que lo apunte; en el piloto lo sabremos de verdad.»',
-      '(clic) «Y no es otro panel más que mirar: podemos volcarlo en vuestro Analytics y en Looker Studio, junto a lo que ya medís de Ads y Meta.» Es una propuesta: la integración está por definir.',
+      '[+2:10] KPIs. «Aquí no hay cifras todavía, y es a propósito: así lo mediremos en el piloto.»',
+      `«Adopción, con el objetivo del 5 % de los pasajeros. Ticket medio de la app frente a la barra; la barra es la línea base real de hoy, ${eur(totales.ticketMedio, 2)}. Y la valoración tras el viaje, con el objetivo de 4 sobre 5.»`,
+      `«¿Se acuerdan de la apuesta? Cuatro canales: el email de confirmación, el WhatsApp del día antes, el QR de la mesa y el portal wifi. ¿Cuál creen que convertirá más? Apuesten.» Pausa. (clic) «Lo sabremos en el piloto: a partir de la semana 3, el ${fechaLarga(INICIO_SERVICIO)}.»`,
+      '(clic) «Y no es otro panel más que mirar: podemos volcarlo en su Analytics y en Looker Studio, junto a lo que ya miden de Ads y Meta.» Es una propuesta: la integración está por definir.',
     ],
     contenido: (c) => <SKpis {...c} />,
   },
@@ -1333,10 +1451,10 @@ export const DIAPOS_MARKETING: Diapositiva[] = [
     titulo: 'Marketing · Pantallas a bordo',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '13:45–14:05',
+    tiempo: '13:30–13:50',
     notas: [
       '[+2:40] PANTALLAS. «Y lo último: las pantallas del salón, que ya gestiona Canal Mira.»',
-      'Interacción pactada: «Este QR funciona. Si tenéis el móvil a mano, escanead la pantalla.» Dejad cinco segundos.',
+      'Interacción pactada: «Este QR funciona. Si tienen el móvil a mano, escaneen la pantalla.» Dejad cinco segundos.',
       '«Un spot de 10 segundos en el circuito que ya existe, con las mismas piezas de la campaña: sin producción nueva.» Pasad a la siguiente.',
     ],
     contenido: (c) => <SPantallas {...c} />,

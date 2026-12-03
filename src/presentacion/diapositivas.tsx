@@ -31,7 +31,7 @@ export type Diapositiva = {
   tiempo: string
   notas: string[]
   contenido: (c: Contexto) => ReactNode
-  /** Oculta el pie de ruta (Santa Cruz → Agaete); p. ej., en el puente a negro antes del anuncio */
+  /** Oculta el pie de ruta (Santa Cruz → Agaete); p. ej., en una diapositiva a pantalla completa */
   sinPie?: boolean
 }
 
@@ -503,7 +503,7 @@ function StockParametros({ paso }: { paso: number }) {
   )
 }
 
-/** Equipo: foto en círculo (public/equipo/<github>.jpg) o, si no carga, las iniciales sobre fondo de marca. */
+/** Equipo: la misma foto de perfil de GitHub que usa «Conoce al equipo» en la portada; si no carga, las iniciales sobre fondo de marca. */
 function Foto({ m }: { m: Miembro }) {
   const [fallo, setFallo] = useState(!m.github)
   const iniciales = m.nombre
@@ -513,7 +513,7 @@ function Foto({ m }: { m: Miembro }) {
     .join('')
   return (
     <div className="pr-foto">
-      {fallo ? <span className="ini">{iniciales}</span> : <img src={`equipo/${m.github}.jpg`} alt={m.nombre} onError={() => setFallo(true)} />}
+      {fallo ? <span className="ini">{iniciales}</span> : <img src={`https://github.com/${m.github}.png?size=320`} alt={m.nombre} onError={() => setFallo(true)} />}
     </div>
   )
 }
@@ -580,47 +580,20 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     tiempo: '0:00–0:35',
     notas: [
       'GANCHO. Empezad en silencio. Tres segundos con la pregunta en pantalla, mirando a la sala. No la leáis todavía.',
-      '«¿Cuántos de vosotros habéis hecho cola en la cafetería del Bajamar?» (clic) «Levantad la mano. Sin miedo.»',
-      'Si alguien la levanta: «¿Y cuánto tardasteis? … Guardad ese recuerdo: dentro de un cuarto de hora vais a pedir sin levantaros de esta silla.»',
+      '«¿Cuántos de ustedes han hecho cola en la cafetería del Bajamar?» (clic) «Levanten la mano. Sin miedo.»',
+      'Si alguien la levanta: «¿Y cuánto tardaron? … Guarden ese recuerdo: dentro de un cuarto de hora van a pedir sin levantarse de esta silla.»',
       'Si nadie la levanta: «Nadie. Normal: la mayoría de los pasajeros ni lo intenta. Ahora veremos cuántos.»',
-      'Pasad a la siguiente sin decir nada más: funde a negro.',
+      'Antes de pulsar, despacio y mirando a la pantalla: «Ahora imaginen que mañana ya no hay cola.» (pasad) Arranca el anuncio.',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-gancho">
         <Logos />
         <Rotulo>FredOnBoard · Equipo Shiro · Zetta10</Rotulo>
         <h1 className="pr-h1">
-          ¿Cuántos de vosotros habéis hecho cola en la cafetería <em>del Bajamar?</em>
+          ¿Cuántos de ustedes han hecho cola en la cafetería <em>del Bajamar?</em>
         </h1>
         <Revela ver={paso >= 1}>
-          <p className="mano">Levantad la mano. Sin miedo.</p>
-        </Revela>
-      </div>
-    ),
-  },
-
-  /* Puente a negro: de la pregunta al anuncio */
-  {
-    id: 'puente',
-    titulo: 'Puente: otra mañana',
-    tema: 'oscura',
-    pasos: 1,
-    tiempo: '0:35–0:50',
-    sinPie: true,
-    notas: [
-      'PUENTE. Apagad la luz si se puede; si no, bajad la voz. Mirad la pantalla, no a la sala.',
-      'Despacio: «Ahora imaginad otra mañana.» (clic) «Mismo barco. Mismo café. Sin cola.»',
-      'Dos segundos de silencio y pasad: arranca el anuncio.',
-    ],
-    contenido: ({ paso }) => (
-      <div className="pr-slide pr-puente">
-        <motion.p className="a" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6, duration: 1 }}>
-          Ahora imaginad otra mañana.
-        </motion.p>
-        <Revela ver={paso >= 1}>
-          <p className="b">
-            Mismo barco. Mismo café. <em>Sin cola.</em>
-          </p>
+          <p className="mano">Levanten la mano. Sin miedo.</p>
         </Revela>
       </div>
     ),
@@ -632,10 +605,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Anuncio en el móvil',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '0:50–1:45',
+    tiempo: '0:35–1:30',
     notas: [
       'ANUNCIO. Dejad que corra (unos 50 segundos). No habléis encima hasta el zoom out final. La barra espaciadora lo pausa y lo reanuda (y, cuando ha terminado, vuelve a avanzar); → o clic avanzan siempre.',
-      'Cuando termine, encended la luz y una sola frase: «Esto es lo que vería Carmen en su móvil, de Santa Cruz a Agaete. Durante el próximo cuarto de hora, todos vosotros sois Carmen.»',
+      'Cuando termine, encended la luz y una sola frase: «Esto es lo que vería Carmen en su móvil, de Santa Cruz a Agaete. Durante el próximo cuarto de hora, todos ustedes son Carmen.»',
       'Si el anuncio no arranca, retroceded (←) y volved a avanzar (→): se reproduce cada vez que la diapositiva se hace visible.',
     ],
     contenido: ({ activa }) => (
@@ -647,24 +620,24 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     ),
   },
 
-  /* Os presentamos FredOnBoard */
+  /* Les presentamos FredOnBoard */
   {
     id: 'presentamos',
-    titulo: 'Os presentamos FredOnBoard',
+    titulo: 'Les presentamos FredOnBoard',
     tema: 'clara',
     pasos: 0,
-    tiempo: '1:45–2:30',
+    tiempo: '1:30–2:15',
     notas: [
       'PRESENTACIÓN. Una frase, despacio: «FredOnBoard es el compañero de viaje digital de Fred. Olsen Express.»',
-      'Señalad la línea del reto y leedla despacio: «Vosotros lo dijisteis así: comprar más, esperar menos, sin añadir personal.» Pausa. «Ese es el criterio con el que queremos que nos juzguéis hoy.»',
+      'Señalad la línea del reto y leedla despacio: «Ustedes lo dijeron así: comprar más, esperar menos, sin añadir personal.» Pausa. «Ese es el criterio con el que queremos que nos juzguen hoy.»',
       'Señalad las tarjetas de izquierda a derecha: «Tres perfiles, un mismo pedido. El pasajero pide desde el asiento y recoge sin cola. La barra lo recibe ordenado por franja. Y el manager ve el barco en vivo.»',
-      'Remate: «Comprar más, esperar menos, sin añadir personal. Esa frase la vais a oír varias veces hoy, y al final os pediremos que la comprobéis vosotros.»',
+      'Remate: «Comprar más, esperar menos, sin añadir personal. Esa frase la van a oír varias veces hoy, y al final les pediremos que la comprueben ustedes.»',
       'Si os preguntan de dónde sale el reto: del resumen que publicó la prensa el 31 de octubre (PortalCruceros).',
     ],
     contenido: () => (
       <div className="pr-slide">
         <Logos claro />
-        <Rotulo>Os presentamos</Rotulo>
+        <Rotulo>Les presentamos</Rotulo>
         <h2 className="pr-h2" style={{ maxWidth: 1150 }}>
           FredOnBoard: <em>el compañero de viaje digital</em>
         </h2>
@@ -704,7 +677,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'El problema',
     tema: 'oscura',
     pasos: 3,
-    tiempo: '2:30–3:30',
+    tiempo: '2:15–3:15',
     notas: [
       'CONTEXTO. «Primero, el barco tal como es hoy. Son datos oficiales del reto, de enero a abril.»',
       `(clic) «${eur(totales.facturacion)} en cuatro meses en la cafetería del Bajamar.» (clic) «Y el ${pct(pesoManana)} de eso se concentra en la mañana, justo cuando el barco suelta amarras.»`,
@@ -757,11 +730,11 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Lo que aprendimos del benchmark',
     tema: 'clara',
     pasos: 3,
-    tiempo: '3:30–4:40',
+    tiempo: '3:15–4:25',
     notas: [
       `BENCHMARK. «Antes de diseñar nada, miramos fuera: ${nNavieras} navieras y ${nReferentes} referentes de Click & Collect. Tres cosas que aprendimos.»`,
-      `Interacción pactada: «¿Cuántas de esas ${nNavieras} navieras creéis que dejan pedir comida a bordo con el móvil?» Esperad dos o tres respuestas. (clic) «Ninguna verificada. Cero. Seríais los primeros.» Si preguntan: lo más cercano es el pre-pedido en la app de Molslinjen, en una sola ruta danesa.`,
-      '(clic) «Y a otros ya les funciona. Iberia Express con Immfly: +42 % de ticket medio al pedir desde el asiento. La preventa de LEVEL, +25 % de ingresos a bordo. Un estadio, el de los Tampa Bay Rays, +44 % de gasto por asistente.» Decidlo claro: «Son datos de los proveedores, sin auditar. Por eso os proponemos un piloto que lo mida de verdad.»',
+      `Interacción pactada: «¿Cuántas de esas ${nNavieras} navieras creen que dejan pedir comida a bordo con el móvil?» Esperad dos o tres respuestas. (clic) «Ninguna verificada. Cero. Serían los primeros.» Si preguntan: lo más cercano es el pre-pedido en la app de Molslinjen, en una sola ruta danesa.`,
+      '(clic) «Y a otros ya les funciona. Iberia Express con Immfly: +42 % de ticket medio al pedir desde el asiento. La preventa de LEVEL, +25 % de ingresos a bordo. Un estadio, el de los Tampa Bay Rays, +44 % de gasto por asistente.» Decidlo claro: «Son datos de los proveedores, sin auditar. Por eso les proponemos un piloto que lo mida de verdad.»',
       `(clic) «Y se sabe cómo hacerlo: ${nReferentes} referentes de trenes, aviones, cruceros, estadios y restauración repiten tres claves: el pedido conectado a la caja, franjas de recogida y cierre anticipado. OUIGO, por ejemplo, cierra los pedidos 20 minutos antes de llegar. Y Starbucks aprendió por las malas que el pedido móvil sin límites crea colas para todos.»`,
     ],
     contenido: ({ paso }) => (
@@ -774,7 +747,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           <Revela ver={paso >= 1}>
             <div className="pr-tarjeta pr-idea">
               <div className="sub">1</div>
-              <h3>Seríais los primeros</h3>
+              <h3>Serían los primeros</h3>
               <div className="cifra">
                 0<small> de {nNavieras}</small>
               </div>
@@ -829,21 +802,21 @@ export const DIAPOSITIVAS: Diapositiva[] = [
   /* Giro a la cuarta pared */
   {
     id: 'giro',
-    titulo: 'Giro: os hablamos a vosotros',
+    titulo: 'Giro: les hablamos a ustedes',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '4:40–5:20',
+    tiempo: '4:25–5:05',
     notas: [
-      'GIRO. Bajad el ritmo. «Hoy no os vamos a hablar de pasajeros.» Pausa de dos segundos. «Os vamos a hablar de vosotros.»',
+      'GIRO. Bajad el ritmo. «Hoy no les vamos a hablar de pasajeros.» Pausa de dos segundos. «Les vamos a hablar de ustedes.»',
       '(clic) Nombrad cada perfil mirando a esa persona o a ese grupo, uno a uno: «Director de líneas… directora de personas… servicios a bordo… marketing… y equipo de selección.»',
-      'Leed en voz alta la línea pequeña, sin prisa, mirando a la sala: «Os lo decimos claro: esto es lo que imaginamos que os preguntaréis. Lo hemos sacado de lo que publicáis, pero no os conocemos. Si no acertamos, corregidnos.» Decirlo rompe la cuarta pared: deja de ser un pitch y pasa a ser una conversación.',
-      '«Vamos a contestarlas una a una, con datos. Y si vuestra pregunta es otra, nos la hacéis en el Demo Day.»',
+      'Leed en voz alta la línea pequeña, sin prisa, mirando a la sala: «Se lo decimos claro: esto es lo que imaginamos que se preguntarán. Lo hemos sacado de lo que publican, pero no los conocemos. Si no acertamos, corríjannos.» Decirlo rompe la cuarta pared: deja de ser un pitch y pasa a ser una conversación.',
+      '«Vamos a contestarlas una a una, con datos. Y si su pregunta es otra, nos la hacen en el Demo Day.»',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-giro">
         <Rotulo>Un cambio de planes</Rotulo>
         <h1 className="pr-h1">
-          Hoy no os vamos a hablar de pasajeros. <em>Os vamos a hablar de vosotros.</em>
+          Hoy no les vamos a hablar de pasajeros. <em>Les vamos a hablar de ustedes.</em>
         </h1>
         <Revela ver={paso >= 1}>
           <div className="pr-tarjetas pr-perfiles">
@@ -853,7 +826,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
               </Tarjeta>
             ))}
           </div>
-          <p className="pr-honesta">Lo que imaginamos que os preguntaréis. Si no acertamos, corregidnos.</p>
+          <p className="pr-honesta">Lo que imaginamos que se preguntarán. Si no acertamos, corríjannos.</p>
         </Revela>
       </div>
     ),
@@ -865,10 +838,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Director de líneas: la pregunta',
     tema: 'clara',
     pasos: 0,
-    tiempo: '5:20–5:45',
+    tiempo: '5:05–5:30',
     notas: [
       'DIRECTOR DE LÍNEAS. Hablad mirándole a él. Leed la pregunta en voz alta.',
-      `Interacción pactada: «Hoy el ticket medio del Bajamar es de ${eur(totales.ticketMedio, 2)} y el gasto por pasajero, ${eur(totales.consumoPorPasajero, 2)}. ¿Cuánto tendría que subir para que os interesara? No respondáis todavía: os contestamos en tres partes. El ticket, el embarque y la flota.»`,
+      `Interacción pactada: «Hoy el ticket medio del Bajamar es de ${eur(totales.ticketMedio, 2)} y el gasto por pasajero, ${eur(totales.consumoPorPasajero, 2)}. ¿Cuánto tendría que subir para que les interesara? No respondan todavía: les contestamos en tres partes. El ticket, el embarque y la flota.»`,
     ],
     contenido: () => (
       <SoloPregunta
@@ -891,11 +864,11 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Líneas · el ticket medio',
     tema: 'clara',
     pasos: 2,
-    tiempo: '5:45–6:40',
+    tiempo: '5:30–6:25',
     notas: [
       `EL TICKET. «Hoy: ${eur(totales.ticketMedio, 2)} de ticket medio y ${eur(totales.consumoPorPasajero, 2)} de gasto por pasajero, con las ventas reales de enero a abril.»`,
       `(clic) «El objetivo del piloto es un +10 % de venta por pasajero: de ${eur(totales.consumoPorPasajero, 2)} a ${eur(gastoObjetivo, 2)}, sin bajar el ticket medio. Es un objetivo, no una promesa: el piloto lo mide contra el Bañaderos, que hace de control.»`,
-      '(clic) «¿En qué nos basamos? En palancas que ya están en el prototipo: el pre-pedido antes de embarcar, los combos, como bollería más bebida caliente, y la sugerencia al pedir: si llevas café, te ofrece el combo. Y en lo que publica el sector: Iberia Express, +42 % de ticket medio al pedir desde el asiento, dato del proveedor.»',
+      '(clic) «¿En qué nos basamos? En palancas que ya están en el prototipo: el pre-pedido antes de embarcar, los combos, como bollería más bebida caliente, y la sugerencia al pedir: si llevas café, te ofrece el combo. Y en lo que publica el sector: Iberia Express subió un 29 % el gasto por pasajero al pedir desde el asiento, dato del proveedor; nosotros nos marcamos un 10 %.»',
       `Si preguntan por la inversión: está en la web, partida a partida: ${eur(PILOTO_DEFECTO.implantacion)} una vez y unos ${eur(PILOTO_DEFECTO.plataforma)} al mes; la licencia de Ágora, pendiente de presupuesto. El simulador de la web recalcula todo con las ventas reales.`,
     ],
     contenido: ({ paso }) => (
@@ -929,9 +902,9 @@ export const DIAPOSITIVAS: Diapositiva[] = [
             </div>
           ))}
           <div className="palanca prueba">
-            <span className="n">+42 %</span>
+            <span className="n">+29 %</span>
             <b>Iberia Express</b>
-            <span>de ticket medio al pedir desde el asiento (dato del proveedor)</span>
+            <span>de gasto por pasajero al pedir desde el asiento (dato del proveedor)</span>
           </div>
         </Revela>
         <Pie>
@@ -947,12 +920,12 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Líneas · 0 cambios en el embarque',
     tema: 'clara',
     pasos: 2,
-    tiempo: '6:40–7:20',
+    tiempo: '6:25–7:05',
     notas: [
       '«¿Y el embarque? No se toca.» Señalad la línea: zarpa a la izquierda, atraca a la derecha.',
       `(clic) «Se puede pedir antes de embarcar, desde casa o la terminal, y a bordo, por franjas de ${PROTO.franjaMin} minutos. Se recoge en barra con un QR, sin cola.»`,
       `(clic) «Y los pedidos se cierran ${PROTO.cierreAntesLlegada} minutos antes de atracar. Nada queda pendiente al desembarcar: la rotación del barco no cambia.» Así está configurado en el prototipo.`,
-      'Remate (solo de palabra): «Desde mayo tenéis competencia en Tenerife–Gran Canaria. Esto es un diferencial de experiencia que hoy no tiene nadie en la ruta.»',
+      'Remate (solo de palabra): «Desde mayo tienen competencia en Tenerife–Gran Canaria. Esto es un diferencial de experiencia que hoy no tiene nadie en la ruta.»',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
@@ -977,12 +950,12 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Líneas · por oleadas',
     tema: 'oscura',
     pasos: 3,
-    tiempo: '7:20–8:00',
+    tiempo: '7:05–7:45',
     notas: [
       '«¿Y si funciona? No se lanza en toda la flota de golpe: va por oleadas, buque a buque.»',
       '«Primero, el piloto en el Bajamar.» (clic) «Después, su gemelo, el Bañaderos, que durante el piloto hace de control.»',
       `(clic) «Luego, el resto de la alta velocidad: ${nAltaVelocidad} buques rápidos en total, con la misma plantilla del piloto.» (clic) «Y al final, el ferry y los miniferris, que necesitan su propio modo de servicio.»`,
-      '«El plan de implementación de la web da a esta fase de 6 a 12 meses. Y vuestra flota movió 4 millones de pasajeros en 2025.»',
+      '«El plan de implementación de la web da a esta fase de 6 a 12 meses. Y su flota movió 4 millones de pasajeros en 2025.»',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
@@ -1018,14 +991,14 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para la directora de personas',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '8:00–9:10',
+    tiempo: '7:45–8:55',
     notas: [
       'DIRECTORA DE PERSONAS. Cambiad de orador si lo tenéis pactado; mirad a la directora.',
-      'Interacción pactada: «Si mañana le dijerais a la tripulación del Bajamar "llega una app", ¿qué cara pondrían?» Dejad que conteste o que sonría. «Exacto. Por eso empezamos por ellos.»',
+      'Interacción pactada: «Si mañana le dijeran a la tripulación del Bajamar "llega una app", ¿qué cara pondrían?» Dejad que conteste o que sonría. «Exacto. Por eso empezamos por ellos.»',
       '(clic) «Lo primero: no cambia ninguna función. El camarero sigue preparando y atendiendo como hoy. Lo único que cambia es por dónde entra el pedido: por la tablet de barra en lugar de por el mostrador, ya ordenado por franjas.»',
       '«Y no es algo nuevo para ellos. Quien trabaja en restauración ya conoce el Click & Collect: la comida a domicilio, las cadenas de café… La curva de aprendizaje es corta.»',
       '«Y la barra manda: si hay pico, pausa los pedidos de la app con un toque. Y si se acaba algo, lo marca como agotado igual de rápido. Las dos cosas ya funcionan en el prototipo.»',
-      'Remate, mirando a la directora: «Cualquier cambio de funciones lo hablaríamos con la representación de los trabajadores desde el primer día, como marca vuestro convenio.» Queremos que la tripulación lo vea como un apoyo, no como un control.',
+      'Remate, mirando a la directora: «Cualquier cambio de funciones lo hablaríamos con la representación de los trabajadores desde el primer día, como marca su convenio.» Queremos que la tripulación lo vea como un apoyo, no como un control.',
     ],
     contenido: ({ paso }) => (
       <Perfil
@@ -1055,12 +1028,12 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para servicios a bordo',
     tema: 'clara',
     pasos: 1,
-    tiempo: '9:10–9:50',
+    tiempo: '8:55–9:35',
     notas: [
       'SERVICIOS A BORDO. Mirad al equipo de servicios a bordo.',
-      'Interacción pactada: «¿Quién de servicios a bordo ha cuadrado una caja después del pico de desayunos?» Esperad manos. «Pues esto no os añade una caja más que cuadrar.»',
-      '(clic) «Sin sistema paralelo: Ágora sigue mandando. FredOnBoard lee de vuestra caja la carta, los precios y el stock, y escribe cada pedido como una venta más, con su método de pago.»',
-      '«Por lo que habéis publicado, estáis migrando a un nuevo programa de compras y ventas. Si el día de mañana la caja es otra, cambia el conector, no el servicio ni la barra.»',
+      'Interacción pactada: «¿Quién de servicios a bordo ha cuadrado una caja después del pico de desayunos?» Esperad manos. «Pues esto no les añade una caja más que cuadrar.»',
+      '(clic) «Sin sistema paralelo: Ágora sigue mandando. FredOnBoard lee de su caja la carta, los precios y el stock, y escribe cada pedido como una venta más, con su método de pago.»',
+      '«Por lo que han publicado, están migrando a un nuevo programa de compras y ventas. Si el día de mañana la caja es otra, cambia el conector, no el servicio ni la barra.»',
       '«¿Y quién cuadra? Nadie a mano: cada día se cruza con el cierre Z y las diferencias salen marcadas en el panel. Y si cae Starlink, el barco sigue pidiendo, porque el servidor va a bordo.»',
     ],
     contenido: ({ paso }) => (
@@ -1074,7 +1047,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           <div className="caja">
             <Icon name="receipt" size={72} />
             <b>Ágora</b>
-            <span>vuestra caja</span>
+            <span>su caja</span>
           </div>
           <div className="flechas">
             <div className="f">
@@ -1099,7 +1072,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           </div>
         </div>
         <p className="pr-agora-lema">
-          Entra en vuestra caja: <em>Ágora manda.</em>
+          Entra en su caja: <em>Ágora manda.</em>
         </p>
       </Perfil>
     ),
@@ -1111,19 +1084,19 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Servicios · todo parametrizable',
     tema: 'clara',
     pasos: 3,
-    tiempo: '9:50–10:50',
+    tiempo: '9:35–10:35',
     notas: [
-      '«¿Se acaba algo? Os lo contamos con un ejemplo: esta mañana teníamos 10 bocadillos.»',
-      '(clic) «Se venden 5 en la caja de Ágora y 5 por la app. Como el stock es uno solo, el de vuestra caja, en cuanto se acaban FredOnBoard deja de ofrecerlos.» Esto depende de la integración con Ágora.',
+      '«¿Se acaba algo? Se lo contamos con un ejemplo: esta mañana teníamos 10 bocadillos.»',
+      '(clic) «Se venden 5 en la caja de Ágora y 5 por la app. Como el stock es uno solo, el de su caja, en cuanto se acaban FredOnBoard deja de ofrecerlos.» Esto depende de la integración con Ágora.',
       `(clic) «Pero no hace falta llegar a cero. Hay un umbral de seguridad: la app deja de vender cuando quedan ${PROTO.umbralStock}, que se quedan para la barra.» El umbral ya está en el prototipo y se cambia desde el panel del manager.`,
-      '(clic) «Y si queréis ir más allá, un cupo: solo un porcentaje del stock se ofrece por la app, para no pisar la venta en barra.» Moved el deslizador si queréis. Decidlo claro: «Este cupo es configurable: es un parámetro que fijaríamos con vosotros en la integración.»',
+      '(clic) «Y si quieren ir más allá, un cupo: solo un porcentaje del stock se ofrece por la app, para no pisar la venta en barra.» Moved el deslizador si queréis. Decidlo claro: «Este cupo es configurable: es un parámetro que fijaríamos con ustedes en la integración.»',
       `Si sobra tiempo: en el prototipo también hay un tope de ${PROTO.topePorFranja} pedidos por franja y cafetería, y la mañana es el ${pct(pesoManana)} de la facturación, justo donde empieza el piloto.`,
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>Para servicios a bordo · todo parametrizable</Rotulo>
         <h2 className="pr-h2" style={{ fontSize: 64 }}>
-          Un solo stock, <em>y las reglas las ponéis vosotros</em>
+          Un solo stock, <em>y las reglas las ponen ustedes</em>
         </h2>
         <StockParametros paso={paso} />
         <Pie>
@@ -1139,10 +1112,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para marketing: la pregunta',
     tema: 'oscura',
     pasos: 0,
-    tiempo: '10:50–11:05',
+    tiempo: '10:35–10:50',
     notas: [
       'MARKETING. Mirad al perfil de marketing y leed la pregunta.',
-      `Interacción pactada (si no la hacéis en las diapositivas siguientes): «¿Cuántos de vosotros sois socios de Fred. Olsen Plus? Levantad la mano.» «Fred. Olsen Plus tiene ${num(FO_OFICIAL.sociosPlus)} socios. A todos queremos llegar sin pedirles que instalen nada.»`,
+      `Interacción pactada (si no la hacéis en las diapositivas siguientes): «¿Cuántos de ustedes son socios de Fred. Olsen Plus? Levanten la mano.» «Fred. Olsen Plus tiene ${num(FO_OFICIAL.sociosPlus)} socios. A todos queremos llegar sin pedirles que instalen nada.»`,
       'Cuidado al hablar: On Board Club es el wifi y el entretenimiento a bordo; la fidelización es Fred. Olsen Plus. No los mezcléis.',
     ],
     contenido: () => (
@@ -1159,9 +1132,9 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Para el equipo de selección: nosotros',
     tema: 'clara',
     pasos: 1,
-    tiempo: '14:05–15:05',
+    tiempo: '13:50–14:50',
     notas: [
-      'EQUIPO DE SELECCIÓN. Aquí no evalúan solo la solución: os evalúan a vosotros. «No os vamos a contar adjetivos. Cada uno os va a decir en una frase qué ha hecho.»',
+      'EQUIPO DE SELECCIÓN. Aquí no evalúan solo la solución: os evalúan a vosotros. «No les vamos a contar adjetivos. Cada uno les va a decir en una frase qué ha hecho.»',
       '(clic) Una frase por persona, cada uno al señalar su foto (rol + qué hizo en FredOnBoard + vínculo con Canarias):',
       'Esther: «Soy Esther, data & AI engineer y project manager. He coordinado el equipo y la parte de datos e IA, y soy de Tenerife.»',
       'Enrique Ghijs: «Soy Enrique, desarrollador fullstack y antropólogo. [Lo que hiciste en el proyecto: una pieza, una decisión o un problema resuelto], desde Canarias.»',
@@ -1170,7 +1143,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
       'Preparad y ensayad esa frase antes del día: concreta, no un adjetivo. Si falta alguien, la dice quien coordina.',
     ],
     contenido: ({ paso }) => (
-      <Perfil perfil="el equipo de selección" pregunta="¿Qué aportaría cada uno de vosotros a Fred. Olsen?" paso={paso} pastilla={null} pie={<Mas to="/?s=equipo">Inicio › Equipo</Mas>}>
+      <Perfil perfil="el equipo de selección" pregunta="¿Qué aportaría cada uno de ustedes a Fred. Olsen?" paso={paso} pastilla={null} pie={<Mas to="/?s=equipo">Inicio › Equipo</Mas>}>
         <div className="pr-equipo">
           {EQUIPO.map((m) => (
             <div className="persona" key={m.nombre}>
@@ -1190,10 +1163,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Un equipo con potencial',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '15:05–15:40',
+    tiempo: '14:50–15:25',
     notas: [
       `«Y esto es lo que hicimos juntos en 24 horas: un prototipo funcional de tres perfiles, un benchmark de ${nNavieras} navieras y ${nReferentes} referentes, un plan de implementación, un piloto y un plan de comunicación con ${nPiezas} piezas.»`,
-      '(clic) «Y lo creativo también es nuestro: el vídeo del principio, la campaña y esta misma presentación.»',
+      '(clic) «Y sabemos sacarle partido a la IA: el vídeo del principio, la campaña y esta misma presentación los hemos dirigido con ella. Nosotros decidimos qué contar y cómo; la IA nos ayudó a producirlo en días, no en semanas.»',
       'Remate: «Talento canario que se queda en Canarias.» Si encaja con naturalidad: «Fred. Olsen ya incorporó a su plantilla a un participante de este programa. Nos encantaría ser los siguientes.»',
     ],
     contenido: ({ paso }) => (
@@ -1233,7 +1206,10 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           </ul>
         </div>
         <Revela ver={paso >= 1} className="pr-creativo">
-          <span className="t">Y lo creativo también es nuestro:</span>
+          <span className="tit">
+            <span className="t">Y sabemos sacarle partido a la IA</span>
+            <span className="st">El vídeo, la campaña y esta presentación los hemos dirigido con ella.</span>
+          </span>
           <span className="p">
             <IcoVideo /> el vídeo
           </span>
@@ -1257,13 +1233,13 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'El piloto',
     tema: 'clara',
     pasos: 1,
-    tiempo: '15:40–16:40',
+    tiempo: '15:25–16:25',
     notas: [
-      'PILOTO. «No os pedimos que nos creáis. Os pedimos seis semanas.»',
-      `«Bajamar Express, una cafetería y la franja de mañana. Una semana 0 de preparación, dos de línea base sin servicio y cuatro con servicio. Y un grupo de control: el Bañaderos Express.» Señalad el calendario. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a vuestra agenda y a la de los proveedores.`,
+      'PILOTO. «No les pedimos que nos crean. Les pedimos seis semanas.»',
+      `«Bajamar Express, una cafetería y la franja de mañana. Una semana 0 de preparación, dos de línea base sin servicio y cuatro con servicio. Y un grupo de control: el Bañaderos Express.» Señalad el calendario. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a la agenda de Fred. Olsen y a la de los proveedores.`,
       '(clic) «Cuatro hitos: adopción, menos espera en barra, más ventas y la carga de la tripulación revisada.» Leed solo los titulares. «Los umbrales los fijamos juntos antes de empezar.»',
-      'Si preguntan por el ~10 % de la espera: es un ejemplo prudente. En el benchmark, un proveedor de navieras habla de hasta un 70 % menos de colas y, en estadios, Oracle estima +43 % de gasto si la espera baja a la mitad; son datos comerciales. La web del piloto propone umbrales de partida (p. ej., ≥ 5 % de adopción en las semanas 5–6) para acordarlos con vosotros.',
-      `Interacción pactada: «¿Qué número tendríais que ver el ${fechaLarga(diaDecision)} para decir que sí? Apuntadlo.»`,
+      'Si preguntan por el ~10 % de la espera: es un ejemplo prudente. En el benchmark, un proveedor de navieras habla de hasta un 70 % menos de colas y, en estadios, Oracle estima +43 % de gasto si la espera baja a la mitad; son datos comerciales. La web del piloto propone umbrales de partida (p. ej., ≥ 5 % de adopción en las semanas 5–6) para acordarlos con ustedes.',
+      `Interacción pactada: «¿Qué número tendrían que ver el ${fechaLarga(diaDecision)} para decir que sí? Apúntenlo.»`,
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
@@ -1302,17 +1278,17 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'La decisión',
     tema: 'oscura',
     pasos: 1,
-    tiempo: '16:40–17:10',
+    tiempo: '16:25–16:55',
     notas: [
-      `DECISIÓN. Despacio: «${diaDecisionTexto}. Ese día decidís vosotros, con datos.»`,
+      `DECISIÓN. Despacio: «${diaDecisionTexto}. Ese día deciden ustedes, con datos.»`,
       '(clic) «Tres salidas. Escalar, si se cumplen los hitos. Ajustar y repetir, una sola vez y de dos a cuatro semanas. O parar. Y se puede parar cualquier semana, sin esperar al final.»',
-      'Pausa. «Y para que no tengáis que esperar a febrero para probarlo…» Pasad a la llamada a la acción.',
+      'Pausa. «Y para que no tengan que esperar a febrero para probarlo…» Pasad a la llamada a la acción.',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide pr-decide">
         <Rotulo>El piloto · semana 6</Rotulo>
         <h1 className="pr-h1">
-          {diaDecisionTexto}: <em>decidís con datos.</em>
+          {diaDecisionTexto}: <em>deciden con datos.</em>
         </h1>
         <div className="pr-salidas">
           {(
@@ -1342,14 +1318,14 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     titulo: 'Llamada a la acción · Demo Day',
     tema: 'oscura',
     pasos: 2,
-    tiempo: '17:10–17:50',
+    tiempo: '16:55–17:35',
     notas: [
-      'LLAMADA A LA ACCIÓN. «Todo lo que os hemos contado ya no es una idea: está desplegado. Una versión sencilla y abierta.»',
-      'Leed la promesa despacio, cerrando el hilo de «Os presentamos»: «Os lo prometimos: comprar más, esperar menos, sin añadir personal. Ahora probadlo.»',
-      '(clic) Aparece el QR. «Sacad el móvil. Escanead. Elegid un alias, el que queráis, y pedid. No hay que descargar nada ni registrarse.» Dejad el QR al menos 15 segundos en silencio.',
-      'Primer pedido pactado: mirad al director de líneas. «¿Nos hacéis el honor del primer pedido?» Si se presta, esperad a que confirme en su móvil. Si no, pide primero alguien del equipo con el alias «Carmen» para que la sala vea cómo funciona.',
-      '(clic) «Y ahora, miradlo llegar.» Pulsad «Abrir Demo Day»: la barra y el panel del manager se proyectan en directo. Buscad el alias del primer pedido y leedlo en voz alta.',
-      'Cierre: «¿Quién lo ha conseguido? Levantad el móvil.» A partir de aquí, 10 minutos de Demo Day y preguntas.',
+      'LLAMADA A LA ACCIÓN. «Todo lo que les hemos contado ya no es una idea: está desplegado. Una versión sencilla y abierta.»',
+      'Leed la promesa despacio, cerrando el hilo de «Les presentamos»: «Se lo prometimos: comprar más, esperar menos, sin añadir personal. Ahora pruébenlo.»',
+      '(clic) Aparece el QR. «Saquen el móvil. Escaneen. Elijan un alias, el que quieran, y pidan. No hay que descargar nada ni registrarse.» Dejad el QR al menos 15 segundos en silencio.',
+      'Primer pedido pactado: mirad al director de líneas. «¿Nos hacen el honor del primer pedido?» Si se presta, esperad a que confirme en su móvil. Si no, pide primero alguien del equipo con el alias «Carmen» para que la sala vea cómo funciona.',
+      '(clic) «Y ahora, mírenlo llegar.» Pulsad «Abrir Demo Day»: la barra y el panel del manager se proyectan en directo. Buscad el alias del primer pedido y leedlo en voz alta.',
+      'Cierre: «¿Quién lo ha conseguido? Levanten el móvil.» A partir de aquí, 10 minutos de Demo Day y preguntas.',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
@@ -1360,7 +1336,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
               Ya no es una idea: <em>está desplegado.</em>
             </h1>
             <p className="pr-lead">
-              Os lo prometimos: <b>comprar más, esperar menos, sin añadir personal.</b> Ahora probadlo: pedid y miradlo llegar a la barra y al panel.
+              Se lo prometimos: <b>comprar más, esperar menos, sin añadir personal.</b> Ahora pruébenlo: pidan y mírenlo llegar a la barra y al panel.
             </p>
             <Revela ver={paso >= 2}>
               <Link className="pr-boton" to="/demoday" tabIndex={paso >= 2 ? 0 : -1}>
@@ -1370,9 +1346,9 @@ export const DIAPOSITIVAS: Diapositiva[] = [
           </div>
           <Revela ver={paso >= 1}>
             <div className="pr-qr">
-              <span className="pr-pastilla">Pruébalo</span>
+              <span className="pr-pastilla">Pruébenlo</span>
               <QRCodeSVG value={urlVivo()} size={440} fgColor="#0b3478" marginSize={0} />
-              <b>Sacad el móvil. Pedid. Miradlo llegar.</b>
+              <b>Saquen el móvil. Pidan. Mírenlo llegar.</b>
             </div>
           </Revela>
         </div>

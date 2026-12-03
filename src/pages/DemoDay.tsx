@@ -267,7 +267,7 @@ function QrFlotante({ url, visible }: { url: string; visible: boolean }) {
       ) : (
         <>
           <div className="dd-qrf-bar">
-            <b>Escanea y pide</b>
+            <b>Escaneen y pidan</b>
             <button type="button" aria-label={`Mover el QR a otra esquina (ahora ${NOMBRE_ESQUINA[esquina]})`} title="Cambiar de esquina" onClick={siguienteEsquina}>
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
@@ -341,7 +341,7 @@ export default function DemoDay() {
           <div className="eyebrow">Demo en vivo · Prototipo</div>
           <h1>Demo Day · FredOnBoard en directo</h1>
           <p>
-            Escanea el QR, entra con un alias y haz tu pedido desde el móvil: aparece al momento en la barra de la cafetería y en el panel del manager, que ves aquí debajo.
+            Escaneen el QR, entren con un alias y hagan su pedido desde el móvil: aparece al momento en la barra de la cafetería y en el panel del manager, aquí debajo.
           </p>
           <span className={`dd-estado ${est.clase}`}>
             <i aria-hidden />
@@ -352,7 +352,7 @@ export default function DemoDay() {
           <div className="dd-qr-img">
             <QRCodeSVG value={urlVivo} size={240} fgColor="#0b3478" style={{ width: '100%', height: 'auto', display: 'block' }} />
           </div>
-          <b>Escanea y pide · solo con un alias</b>
+          <b>Escaneen y pidan · solo con un alias</b>
         </div>
       </div>
 

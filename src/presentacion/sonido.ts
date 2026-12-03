@@ -13,7 +13,7 @@
 //   junto con todo lo ya programado (los 120 ms de margen, los ambientes en bucle y las colas de
 //   eco). `pausar(false)` lo reanuda: como el reloj del audio y el de la animación se paran a la
 //   vez, lo programado sigue cuadrando con `t` y lo nuevo se programa relativo a `currentTime`.
-// · Ambientes continuos (olas, olas a través del casco, murmullo de cabina) se encienden y apagan
+// · Ambientes continuos (habitación, olas, olas a través del casco, murmullo de cabina) se encienden y apagan
 //   con fundido según los tramos del guion.
 
 export type Efecto =
@@ -33,7 +33,7 @@ export type Efecto =
   | 'bandeja'
 
 /** Sonidos de fondo continuos. */
-export type Ambiente = 'olas' | 'casco' | 'cabina'
+export type Ambiente = 'olas' | 'casco' | 'cabina' | 'habitacion'
 
 export type Cue = { t: number; efecto: Efecto; vol?: number; dur?: number }
 
@@ -610,7 +610,26 @@ function cabina(s: Sesion, t: number) {
   return a
 }
 
+/**
+ * Ambiente de habitación (apertura y mesa): tono de sala muy bajo (ruido rosa grave y apagado, como
+ * una casa en silencio con la calle lejos) y un soplo de aire que respira despacio. Sin nada
+ * reconocible, para que no compita con el lecho musical.
+ */
+function habitacion(s: Sesion, t: number) {
+  const a = busAmbiente(s, t, 1.4, 0.9)
+  const g = s.ganancia(a.bus, 0.085)
+  a.fuentes.push(s.ruido(t, t + 3600, s.filtro('lowpass', 300, 0.6, g), true))
+  // aire: banda media muy baja, un poco a la izquierda (la ventana)
+  const ga = s.ganancia(s.panorama(-0.3, a.bus), 0.014)
+  a.fuentes.push(
+    s.ruido(t, t + 3600, s.filtro('bandpass', 1700, 0.45, ga), true),
+    s.osc('sine', 0.06, t, t + 3600, s.ganancia(ga.gain, 0.007)),
+  )
+  return a
+}
+
 const AMBIENTES: Record<Ambiente, (s: Sesion, t: number) => { parar: (cuando: number) => void }> = {
+  habitacion,
   olas: (s, t) => olas(s, t),
   casco: (s, t) => olas(s, t, true),
   cabina,
@@ -859,7 +878,7 @@ export function crearMotorSonido(guion: GuionSonido): MotorSonido {
         EFECTOS[c.efecto](ses, aAudio(c.t), c.vol ?? 1, c.dur ?? DURACION_POR_DEFECTO[c.efecto] ?? 1)
       }
 
-      // Ambientes continuos (olas, casco, cabina)
+      // Ambientes continuos (habitación, olas, casco, cabina)
       for (const [a, tramos] of ambientes) {
         const dentro = tramos.some(([x, y]) => s >= x && s < y)
         if (dentro && !ses.hayAmbiente(a)) ses.iniciarAmbiente(a, ahora + 0.02)

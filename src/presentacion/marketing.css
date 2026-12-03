@@ -506,11 +506,9 @@
 .mk-kpi.conv .barras { display: grid; gap: 16px; margin-top: 20px; }
 .mk-kpi.conv .fila { display: grid; grid-template-columns: minmax(0, 1fr) 100px; grid-template-areas: 'nom val' 'pista pista'; row-gap: 8px; align-items: end; }
 .mk-kpi.conv .nom { grid-area: nom; font-size: 21px; font-weight: 700; color: var(--navy); }
-.mk-kpi.conv .gana .nom::after { content: ' ★'; color: #e0a800; }
 .mk-kpi.conv .val { grid-area: val; text-align: right; font-size: 28px; font-weight: 800; color: var(--navy); line-height: 1; }
 .mk-kpi.conv .pista { grid-area: pista; height: 20px; border-radius: 10px; background: #e3e9f2; overflow: hidden; }
 .mk-kpi.conv .pista i { display: block; height: 100%; background: var(--navy); transform-origin: 0 50%; }
-.mk-kpi.conv .gana .pista i { background: linear-gradient(90deg, #f5b800, var(--yellow)); }
 .mk-kpi.conv .apuesta, .mk-kpi.conv .corona { position: absolute; left: 22px; right: 22px; bottom: 20px; border-radius: 14px; padding: 16px 22px; }
 .mk-kpi.conv .apuesta { background: var(--navy); color: #fff; font-size: 26px; font-weight: 700; }
 .mk-kpi.conv .apuesta b { color: var(--yellow); }
@@ -542,6 +540,18 @@
 .mk-kpi.val .l { position: absolute; inset: 0; }
 .mk-kpi.val .l span { display: block; overflow: hidden; white-space: nowrap; color: #f5b800; }
 .mk-kpi.val .sub { margin-top: 8px; }
+/* Esqueleto «a la espera de datos»: pistas vacías con trazo discontinuo, sin cifras inventadas */
+.mk-kpi .pista.espera { background: transparent; border: 2px dashed #c3cede; box-sizing: border-box; }
+.mk-kpi.conv .pista.espera i { background: repeating-linear-gradient(-45deg, rgba(11,52,120,.07) 0 10px, transparent 10px 20px); }
+.mk-kpi.conv .val { color: #9aa9c0; }
+.mk-kpi.adop .col .pista.espera { border-radius: 8px 8px 0 0; border-bottom-style: solid; }
+.mk-kpi.tick .par b { white-space: nowrap; }
+.mk-kpi.tick .par.app b { color: #9aa9c0; }
+.mk-kpi.tick .sub .hoy { display: inline-block; background: var(--navy); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; margin-right: 6px; }
+.mk-kpi .cifra.vacia { color: #b6c2d4; }
+.mk-kpi .objetivo { font-size: 17px; font-weight: 700; color: var(--pr-naranja, #c2410c); }
+.mk-kpi .objetivo b { font-weight: 800; }
+.mk-kpi.adop .izq .objetivo { margin-top: 14px; display: inline-block; border: 2px solid currentColor; border-radius: 10px; padding: 6px 12px; }
 
 .mk-volcar { display: flex; align-items: center; gap: 16px; margin-top: 18px; white-space: nowrap; }
 .mk-volcar .t { font-weight: 800; color: var(--navy); font-size: 26px; }
@@ -553,47 +563,41 @@
 .mk-pant-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 500px minmax(0, 1fr); gap: 56px; align-items: center; }
 .mk-pant .mk-lead { font-size: 28px; }
 .mk-pant .pr-pastilla { margin-top: 32px; }
-.mk-salon { position: relative; height: 780px; border-radius: 26px; overflow: hidden; background: #d9dee6; box-shadow: 0 40px 80px -30px rgba(0,0,0,.7); }
-.mk-salon .techo { position: absolute; left: 0; right: 0; top: 0; height: 110px; background: linear-gradient(180deg, #2c3442, #4a546b); }
-.mk-salon .techo i { position: absolute; top: 44px; width: 220px; height: 10px; border-radius: 5px; background: #fff6e0; box-shadow: 0 0 30px 10px rgba(255,240,200,.45); }
-.mk-salon .techo i:nth-child(1) { left: 120px; }
-.mk-salon .techo i:nth-child(2) { left: 452px; }
-.mk-salon .techo i:nth-child(3) { right: 120px; }
-.mk-salon .pared { position: absolute; left: 0; right: 0; top: 110px; height: 420px; background: linear-gradient(180deg, #e9edf3, #cdd4de); }
-.mk-salon .ventanas { position: absolute; top: 190px; display: flex; flex-direction: column; gap: 26px; }
-.mk-salon .ventanas.izq { left: 40px; }
-.mk-salon .ventanas.der { right: 40px; }
-.mk-salon .ventanas i { display: block; width: 130px; height: 92px; border-radius: 40px; border: 8px solid #f5f7fa; background: linear-gradient(180deg, #8ec5ef 0 52%, #2d6fb0 52%, #154a86); box-shadow: inset 0 4px 10px rgba(0,0,0,.25); }
-.mk-salon .soporte { position: absolute; left: 50%; top: 110px; width: 44px; height: 50px; margin-left: -22px; background: linear-gradient(90deg, #2a303b, #4a5263, #2a303b); }
-.mk-tv { position: absolute; left: 50%; top: 150px; width: 720px; height: 405px; margin-left: -360px; border-radius: 14px; background: #0b0d12; padding: 12px; box-shadow: 0 30px 50px -20px rgba(0,0,0,.6), 0 0 90px rgba(120,170,255,.3); }
-.mk-tv .reflejo { position: absolute; inset: 12px; border-radius: 4px; background: linear-gradient(115deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 35%); pointer-events: none; z-index: 5; }
-.mk-salon .suelo { position: absolute; left: 0; right: 0; top: 530px; bottom: 0; background: linear-gradient(180deg, #5b6475, #2f3542); }
-.mk-salon .fila { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
-.mk-salon .fila i { display: block; background: linear-gradient(180deg, #f2f4f8 0 24%, #1f5bb5 24%, #0b3478); }
-.mk-salon .f2 { top: 578px; gap: 18px; }
-.mk-salon .f2 i { width: 120px; height: 150px; border-radius: 40px 40px 10px 10px; box-shadow: 0 -6px 18px rgba(0,0,0,.25); }
-.mk-salon .f1 { top: 650px; gap: 26px; }
-.mk-salon .f1 i { width: 200px; height: 260px; border-radius: 60px 60px 16px 16px; box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
+/* Salón en perspectiva (SVG de 1124 × 780, ver Salon() en marketing.tsx) con la pantalla colgada del techo encima */
+.mk-salon { position: relative; height: 780px; border-radius: 26px; overflow: hidden; background: #2a303b; box-shadow: 0 40px 80px -30px rgba(0,0,0,.7); }
+.mk-salon-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mk-salon .mk-esc-et { right: auto; top: 16px; left: 16px; padding: 8px 14px; border-radius: 10px; background: rgba(7,28,69,.78); font-size: 16px; }
+/* 16:9 exacto por fuera; bordes inferiores por encima de las butacas del fondo (y = 401) */
+.mk-tv { position: absolute; left: 50%; top: 66px; width: 576px; height: 324px; margin-left: -288px; border-radius: 12px; background: #0b0d12; padding: 10px; box-shadow: 0 26px 40px -18px rgba(0,0,0,.65), 0 0 70px rgba(120,170,255,.28); }
+.mk-tv .reflejo { position: absolute; inset: 10px; border-radius: 3px; background: linear-gradient(115deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 35%); pointer-events: none; z-index: 5; }
 
-.mk-tv-spot { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 210px; overflow: hidden; border-radius: 4px; background: #000; }
+.mk-tv-spot { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 172px; overflow: hidden; border-radius: 3px; background: #000; }
 .mk-tv-spot .izq { position: relative; overflow: hidden; }
-.mk-tv-spot .mk-r-esc { padding: 42px 34px 0; }
-.mk-tv-spot .g { font-size: 46px; font-weight: 800; line-height: 1; letter-spacing: -.035em; }
-.mk-tv-spot .xg { font-size: 92px; font-weight: 800; line-height: .9; letter-spacing: -.05em; }
-.mk-tv-spot .m { font-size: 24px; font-weight: 700; margin-top: 14px; }
+/* Cada fotograma: titular arriba y elemento visual abajo, para que no quede media pantalla vacía */
+.mk-tv-spot .mk-r-esc { padding: 26px 26px 32px; justify-content: space-between; }
+.mk-tv-spot .g { font-size: 38px; font-weight: 800; line-height: 1.02; letter-spacing: -.03em; }
+.mk-tv-spot .xg { font-size: 72px; font-weight: 800; line-height: .88; letter-spacing: -.045em; }
+.mk-tv-spot .m { font-size: 19px; font-weight: 700; margin-top: 10px; }
 .mk-tv-spot .t1 { background: linear-gradient(180deg, #2b1846, #9b3f63 45%, #f08a4b 72%, #ffc46b 78%); color: #fff; }
-.mk-tv-spot .t1 .sol { position: absolute; left: 72%; top: 78%; width: 170px; height: 170px; margin: -85px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0 26%, #ffcc00 27% 42%, rgba(255,204,0,0) 70%); }
+.mk-tv-spot .t1 .sol { position: absolute; left: 74%; top: 78%; width: 130px; height: 130px; margin: -65px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0 26%, #ffcc00 27% 42%, rgba(255,204,0,0) 70%); }
 .mk-tv-spot .t1 .mar { position: absolute; left: 0; right: 0; top: 78%; bottom: 0; background: repeating-linear-gradient(180deg, rgba(255,255,255,.08) 0 2px, transparent 2px 9px), linear-gradient(180deg, #1c3f86, #071c45); }
 .mk-tv-spot .t2 { background: radial-gradient(120% 90% at 90% 0%, #1f5bb5, #0b3478 55%, #071c45); color: #fff; }
-.mk-tv-spot .t2 .franjas { display: flex; gap: 12px; margin-top: 28px; }
-.mk-tv-spot .t2 .franjas span { padding: 10px 18px; border-radius: 12px; font-size: 26px; font-weight: 800; background: rgba(255,255,255,.12); }
+.mk-tv-spot .t2 .pie .m { margin: 0 0 10px; font-size: 16px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.mk-tv-spot .t2 .franjas { display: flex; gap: 10px; }
+.mk-tv-spot .t2 .franjas span { flex: 1; text-align: center; padding: 10px 0; border-radius: 12px; font-size: 24px; font-weight: 800; background: rgba(255,255,255,.12); }
 .mk-tv-spot .t2 .franjas .sel { background: var(--yellow); color: var(--navy); }
 .mk-tv-spot .t3 { background: #f4f6fa; color: var(--navy); }
+.mk-tv-spot .t3 .aviso { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 12px 26px -10px rgba(7,28,69,.35); font-size: 17px; line-height: 1.25; }
+.mk-tv-spot .t3 .aviso .ic { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--navy); color: var(--yellow); display: grid; place-items: center; font-weight: 800; font-size: 22px; }
+.mk-tv-spot .t3 .aviso b { display: block; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #6a7891; }
 .mk-tv-spot .t4 { background: var(--yellow); color: var(--navy); }
-.mk-tv-spot .der { background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--navy); }
+.mk-tv-spot .t4 .fila { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.mk-tv-spot .t4 .taza { display: block; width: 92px; height: 92px; }
+.mk-tv-spot .t4 > .m { margin-top: 0; font-size: 18px; }
+.mk-tv-spot .der { background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--navy); }
 .mk-tv-spot .der svg { display: block; }
-.mk-tv-spot .der .et { font-size: 15px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.mk-tv-spot .der b { font-size: 17px; font-weight: 800; background: var(--yellow); padding: 4px 12px; border-radius: 6px; }
+.mk-tv-spot .der .et { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.mk-tv-spot .der b { font-size: 15px; font-weight: 800; background: var(--yellow); padding: 4px 12px; border-radius: 6px; }
 .mk-tv-spot .mk-r-prog { left: 16px; right: 16px; bottom: 12px; height: 3px; background: rgba(255,255,255,.25); }
 
 /* ================================================================== animaciones en bucle (solo con .mk-on) */
