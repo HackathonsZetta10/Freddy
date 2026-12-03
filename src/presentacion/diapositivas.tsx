@@ -15,7 +15,6 @@ import { benchmarkA, benchmarkB } from '../data/benchmarks'
 import { FO_OFICIAL } from '../data/canarias'
 import { PIEZAS_CAMPANA } from '../data/campana'
 import { EQUIPO, type Miembro } from '../data/equipo'
-import { PERFILES as PERFILES_JOURNEY } from '../data/journey'
 import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, SEMANAS_PREP, SEMANAS_SERVICIO, diaLunes, faseDe, fechaCorta, fechaLarga, hitoDe, inicio, inicioServicio, mismoDia, rango } from './calendarioPiloto'
 
 export type Tema = 'oscura' | 'clara'
@@ -35,6 +34,87 @@ export type Diapositiva = {
 /* ------------------------------------------------------------------ cifras (todas del repo) */
 const nNavieras = benchmarkA.empresas.length // 17
 const nReferentes = benchmarkB.empresas.length // 39
+
+/* ── Benchmark (3 diapositivas). Datos de src/data/benchmark_a_navieras.json y benchmark_b.json ── */
+const sinParentesis = (nombre: string) => nombre.replace(/\s*\(.*\)\s*$/, '')
+const naviera = (id: string) => {
+  const e = benchmarkA.empresas.find((x) => x.id === id)
+  if (!e) throw new Error(`benchmark A: no encuentro «${id}»`)
+  // Baleària aparece dos veces: el grupo (Baleares y Estrecho) y Baleària Canarias
+  return id === 'balearia-grupo' ? 'Baleària (Baleares)' : sinParentesis(e.nombre)
+}
+/* Agrupación según `click_collect` y `evaluacion.pedido_movil` de cada naviera */
+const GRUPOS_NAVIERAS = [
+  {
+    t: 'Nada a bordo',
+    d: 'Sin pedido de comida desde la app.',
+    ids: ['fred-olsen-express', 'balearia-canarias-armas', 'stena-line', 'tallink-silja', 'corsica-ferries', 'po-ferries', 'bc-ferries', 'hurtigruten'],
+  },
+  {
+    t: 'Solo antes de embarcar',
+    d: 'Comidas prepagadas o vales con el billete.',
+    ids: ['dfds', 'viking-line', 'brittany-ferries', 'corsica-linea', 'eckero-line', 'attica-group'],
+  },
+  {
+    t: 'Algo a bordo, a medias',
+    d: 'Pantallas táctiles, avisador o una sola ruta.',
+    ids: ['balearia-grupo', 'condor-ferries', 'molslinjen'],
+  },
+]
+if (GRUPOS_NAVIERAS.reduce((n, g) => n + g.ids.length, 0) !== benchmarkA.empresas.length) {
+  throw new Error('GRUPOS_NAVIERAS no cubre todas las navieras del benchmark A')
+}
+/* Cifras de los proveedores (benchmark_b.json: immfly-iberia-express, LEVEL, tampa-bay-rays-shift4) */
+const CASOS_BENCHMARK = [
+  {
+    sector: 'Aerolínea',
+    quien: 'Iberia Express',
+    cifra: 42,
+    que: 'de ticket medio frente a la venta con carrito.',
+    como: 'pedido desde el asiento, conectado a la caja y al stock.',
+    franja: 'f-navy',
+  },
+  {
+    sector: 'Aerolínea',
+    quien: 'LEVEL',
+    cifra: 25,
+    que: 'de ingresos a bordo, y un 20 % menos de desperdicio.',
+    como: 'preventa antes de volar; la usa el 45 % de los pasajeros.',
+    franja: '',
+  },
+  {
+    sector: 'Estadio',
+    quien: 'Tampa Bay Rays',
+    cifra: 44,
+    que: 'de gasto por asistente en comida y bebida.',
+    como: 'pedido móvil en los puestos de más tráfico.',
+    franja: 'f-naranja',
+  },
+] as const
+const SECTOR_REF: [string, string][] = [
+  ['ferrocarril', 'Trenes'],
+  ['aerolinea', 'Aviones'],
+  ['crucero', 'Cruceros'],
+  ['estadio', 'Estadios'],
+  ['restauracion', 'Restauración'],
+  ['aeropuerto', 'Aeropuertos'],
+  ['plataforma-tech', 'Tecnología'],
+  ['otro', 'Retail y eventos'],
+]
+const corto = (nombre: string) => sinParentesis(nombre).replace(/^Immfly \+ /, '')
+const SECTORES_REFERENTES = SECTOR_REF.map(([id, t]) => ({
+  t,
+  nombres: benchmarkB.empresas.filter((e) => e.sector === id).map((e) => corto(e.nombre)),
+})).filter((g) => g.nombres.length > 0)
+/* Las 3 claves y de qué referentes salen (src/data/retos.ts) */
+const CLAVES_BENCHMARK = [
+  { t: 'Pedido conectado a la caja', d: 'Un solo catálogo y un solo stock: no se venden agotados.', de: ['Iberia Express', 'AirFi'] },
+  { t: 'Franjas de recogida', d: 'Cada pedido tiene su hueco y la barra no se satura.', de: ['Skippio', 'OUIGO España'] },
+  { t: 'Cierre anticipado', d: 'Se deja de pedir antes de llegar, para servirlo todo.', de: ['OUIGO España', 'Starbucks'] },
+]
+for (const c of CLAVES_BENCHMARK)
+  for (const n of c.de)
+    if (!SECTORES_REFERENTES.some((g) => g.nombres.includes(n))) throw new Error(`benchmark B: no encuentro «${n}»`)
 const nPiezas = PIEZAS_CAMPANA.length // 17
 const urlVivo = () => window.location.href.split('#')[0] + '#/app/vivo'
 const diaDecision = HITOS.find((h) => h.id === 'decision')!.fecha
@@ -566,21 +646,6 @@ function PanelPiloto({ paso }: { paso: number }) {
   )
 }
 
-/* «Lo mismo, sin FredOnBoard»: los tres perfiles de «Les presentamos», tal como están hoy. Frases (`dolor`) de src/data/journey.ts */
-const dolorJourney = (perfil: 'pasajero' | 'barra' | 'manager', titulo: string) => {
-  const p = PERFILES_JOURNEY.find((x) => x.id === perfil)!.pasos.find((x) => x.titulo === titulo)
-  if (!p) throw new Error(`journey.ts: no encuentro «${titulo}» (${perfil})`)
-  // la tarjeta ya lleva la etiqueta «Hoy»: se quita si la frase empieza por «Hoy …»
-  const d = p.dolor.replace(/^Hoy,?\s+/i, '')
-  return d.charAt(0).toUpperCase() + d.slice(1)
-}
-/** Mismo orden, iconos y colores que las tarjetas de «Les presentamos» */
-const PERFILES_HOY = [
-  { ico: 'phone', t: 'Pasajero', franja: 'amarilla', dolor: dolorJourney('pasajero', 'Pide sin levantarse') },
-  { ico: 'food', t: 'Barra', franja: 'navy', dolor: dolorJourney('barra', 'Prepara sin interrupciones') },
-  { ico: 'trend', t: 'Manager', franja: 'naranja', dolor: dolorJourney('manager', 'Sigue la travesía en vivo') },
-] as const
-
 /** Director de líneas · ticket: barra de hoy frente al objetivo del piloto (gasto por pasajero). */
 function BarrasObjetivo({ paso }: { paso: number }) {
   const ancho = (v: number) => `${(v / gastoObjetivo) * 100}%`
@@ -973,102 +1038,128 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     ),
   },
 
-  /* Contexto: los mismos tres perfiles de «Les presentamos», tal como están hoy */
+  /* Benchmark 1/3 · las navieras, agrupadas por lo que tienen hoy */
   {
-    id: 'problema',
-    titulo: 'Lo mismo, sin FredOnBoard',
-    tema: 'oscura',
-    pasos: PERFILES_HOY.length,
+    id: 'benchmark',
+    titulo: 'Benchmark: serían los primeros',
+    tema: 'clara',
+    pasos: GRUPOS_NAVIERAS.length + 1,
     contenido: ({ paso }) => (
       <div className="pr-slide">
-        <Rotulo>Hoy · Bajamar Express, sin FredOnBoard</Rotulo>
-        <h2 className="pr-h2" style={{ maxWidth: 1400 }}>
-          Los mismos tres perfiles, <em>tal como están hoy</em>
+        <Rotulo>Benchmark · 1 de 3 · {nNavieras} navieras</Rotulo>
+        <h2 className="pr-h2" style={{ fontSize: 64 }}>
+          Serían <em>los primeros</em> en el mar
         </h2>
-        <div className="pr-tarjetas pr-roles pr-roles-hoy">
-          {PERFILES_HOY.map((r, i) => (
-            <Revela key={r.t} ver={paso >= i + 1}>
-              <Tarjeta franja={r.franja} className="pr-rol">
-                <span className={`ico f-${r.franja}`}>
-                  <Icon name={r.ico} size={92} />
-                </span>
-                <h3>{r.t}</h3>
-                <span className="hoy">Hoy</span>
-                <p>{r.dolor}</p>
-              </Tarjeta>
+        <div className="pr-bm-navieras">
+          {GRUPOS_NAVIERAS.map((g, i) => (
+            <Revela key={g.t} ver={paso >= i + 1}>
+              <div className={`grupo g-${i}`}>
+                <h3>
+                  {g.t} <span className="n">{g.ids.length}</span>
+                </h3>
+                <p className="d">{g.d}</p>
+                <div className="chips">
+                  {g.ids.map((id) => (
+                    <span key={id} className={id === 'fred-olsen-express' ? 'chip fo' : id === 'balearia-canarias-armas' ? 'chip rival' : 'chip'}>
+                      {naviera(id)}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </Revela>
           ))}
         </div>
-        <Revela ver={paso >= PERFILES_HOY.length} className="pr-puente-sig" retardo={0.6}>
-          ¿Alguien lo ha resuelto ya? <em>Fuimos a mirar fuera →</em>
+        <Revela ver={paso >= GRUPOS_NAVIERAS.length + 1} className="pr-bm-conclusion">
+          <b>0 de {nNavieras}</b> dejan pedir desde el móvil durante la travesía y recoger sin cola. Baleària Canarias, en la misma ruta, invierte{' '}
+          <b>45 M€</b> en digitalizarse.
         </Revela>
         <Pie>
-          <Mas to="/journey">Producto › User journey</Mas>
+          <Mas to="/benchmark">Evidencia › Benchmark</Mas>
         </Pie>
       </div>
     ),
   },
 
-  /* Lo que aprendimos del benchmark */
+  /* Benchmark 2/3 · en otras industrias ya funciona (cifras de los proveedores) */
   {
-    id: 'benchmark',
-    titulo: 'Lo que aprendimos del benchmark',
+    id: 'benchmark-casos',
+    titulo: 'Benchmark: en otras industrias ya funciona',
     tema: 'clara',
-    pasos: 3,
+    pasos: CASOS_BENCHMARK.length + 1,
     contenido: ({ paso }) => (
       <div className="pr-slide">
-        <Rotulo>Lo que aprendimos del benchmark</Rotulo>
+        <Rotulo>Benchmark · 2 de 3 · fuera del mar</Rotulo>
         <h2 className="pr-h2" style={{ fontSize: 64 }}>
-          Tres cosas que aprendimos <em>mirando fuera</em>
+          En otras industrias <em>ya funciona</em>
         </h2>
-        <div className="pr-ideas">
-          <Revela ver={paso >= 1}>
-            <div className="pr-tarjeta pr-idea">
-              <div className="sub">1</div>
-              <h3>Serían los primeros</h3>
-              <div className="cifra">
-                0<small> de {nNavieras}</small>
+        <div className="pr-ideas pr-bm-casos">
+          {CASOS_BENCHMARK.map((c, i) => (
+            <Revela key={c.quien} ver={paso >= i + 1}>
+              <div className={`pr-tarjeta pr-idea ${c.franja}`}>
+                <div className="sub">{c.sector}</div>
+                <h3>{c.quien}</h3>
+                <div className="cifra">
+                  +{c.cifra}
+                  <small> %</small>
+                </div>
+                <p className="l">{c.que}</p>
+                <p className="como">
+                  <b>Cómo:</b> {c.como}
+                </p>
               </div>
-              <p className="l">navieras analizadas tienen pedido móvil a bordo verificado.</p>
-              <div className="pr-puntos" aria-hidden>
-                {Array.from({ length: nNavieras }, (_, i) => (
-                  <i key={i} />
-                ))}
+            </Revela>
+          ))}
+        </div>
+        <Revela ver={paso >= CASOS_BENCHMARK.length + 1} className="pr-bm-conclusion">
+          Son datos de los propios proveedores, sin línea base. <b>No los prometemos:</b> el piloto medirá los nuestros.
+        </Revela>
+        <Pie>
+          <Mas to="/benchmark">Evidencia › Benchmark</Mas>
+        </Pie>
+      </div>
+    ),
+  },
+
+  /* Benchmark 3/3 · se sabe cómo hacerlo: referentes por sector y las 3 claves que tomamos */
+  {
+    id: 'benchmark-claves',
+    titulo: 'Benchmark: se sabe cómo hacerlo',
+    tema: 'clara',
+    pasos: CLAVES_BENCHMARK.length,
+    contenido: ({ paso }) => (
+      <div className="pr-slide">
+        <Rotulo>Benchmark · 3 de 3 · {nReferentes} referentes</Rotulo>
+        <h2 className="pr-h2" style={{ fontSize: 64 }}>
+          Se sabe cómo hacerlo: <em>tomamos lo que funciona</em>
+        </h2>
+        <div className="pr-bm-claves">
+          <div className="sectores">
+            {SECTORES_REFERENTES.map((g) => (
+              <div key={g.t} className="sector">
+                <h4>
+                  {g.t} <span>{g.nombres.length}</span>
+                </h4>
+                <p>
+                  {g.nombres.map((n) => (
+                    <span key={n} className={CLAVES_BENCHMARK.some((c, i) => paso === i + 1 && c.de.includes(n)) ? 'on' : undefined}>
+                      {n}
+                    </span>
+                  ))}
+                </p>
               </div>
-            </div>
-          </Revela>
-          <Revela ver={paso >= 2}>
-            <div className="pr-tarjeta f-navy pr-idea">
-              <div className="sub">2</div>
-              <h3>En otras industrias ya funciona</h3>
-              <div className="cifra">
-                +42<small> %</small>
-              </div>
-              <p className="l">de ticket medio en Iberia Express al pedir desde el asiento.</p>
-              <ul className="mas-datos">
-                <li>
-                  <b>+25 %</b> ingresos a bordo con preventa · LEVEL
-                </li>
-                <li>
-                  <b>+44 %</b> gasto por asistente · estadio de Tampa Bay
-                </li>
-              </ul>
-              <p className="nota">Datos de los proveedores</p>
-            </div>
-          </Revela>
-          <Revela ver={paso >= 3}>
-            <div className="pr-tarjeta f-naranja pr-idea">
-              <div className="sub">3</div>
-              <h3>Se sabe cómo hacerlo</h3>
-              <div className="cifra">{nReferentes}</div>
-              <p className="l">referentes de Click &amp; Collect: trenes, aviones, cruceros, estadios…</p>
-              <div className="claves">
-                <span>Pedido conectado a la caja</span>
-                <span>Franjas de recogida</span>
-                <span>Cierre anticipado</span>
-              </div>
-            </div>
-          </Revela>
+            ))}
+          </div>
+          <div className="claves">
+            {CLAVES_BENCHMARK.map((c, i) => (
+              <Revela key={c.t} ver={paso >= i + 1}>
+                <div className={`pr-tarjeta clave${paso === i + 1 ? ' activa' : ''}`}>
+                  <h3>{c.t}</h3>
+                  <p>{c.d}</p>
+                  <p className="de">{c.de.join(' · ')}</p>
+                </div>
+              </Revela>
+            ))}
+          </div>
         </div>
         <Pie>
           <Mas to="/benchmark">Evidencia › Benchmark</Mas> y <Mas to="/retos">Del benchmark a la solución</Mas>
