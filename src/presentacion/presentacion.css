@@ -250,18 +250,6 @@
 .pr-creativo .st { font-size: 26px; font-weight: 600; color: rgba(255,255,255,.85); }
 .pr-creativo .p { display: inline-flex; align-items: center; gap: 12px; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.18); border-radius: 999px; padding: 10px 24px 10px 16px; font-size: 30px; font-weight: 700; color: #fff; }
 
-/* Piloto · decisión del viernes */
-.pr-decide .pr-h1 { font-size: 100px; }
-.pr-salidas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 64px; }
-.pr-salidas .salida { background: #fff; border-radius: 22px; border-top: 12px solid #1b6b60; padding: 34px 36px 36px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.3); }
-.pr-salidas .salida.adj { border-top-color: #d9a400; }
-.pr-salidas .salida.stop { border-top-color: var(--red); }
-.pr-salidas .s { font-size: 56px; line-height: 1; color: #1b6b60; }
-.pr-salidas .adj .s { color: #8a6a00; }
-.pr-salidas .stop .s { color: var(--red); }
-.pr-salidas b { font-size: 48px; font-weight: 800; color: var(--navy); line-height: 1.1; }
-.pr-salidas span:last-child { font-size: 28px; color: var(--text); line-height: 1.35; }
-
 /* 7–11 · Plantilla por perfil */
 .pr-pregunta { margin-top: 30px; display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: start; }
 .pr-pregunta .et { font-size: 22px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--yellow); padding-top: 22px; }
@@ -278,57 +266,97 @@
 .pr-mkt img { width: 100%; border-radius: 12px; box-shadow: 0 10px 36px rgba(7, 28, 69, .22); display: block; }
 .pr-mkt figcaption { font-size: 18px; color: var(--muted); margin-top: 10px; }
 
-/* 12 · Piloto */
-/* Calendario del piloto: meses del piloto lado a lado + leyenda. Fechas en calendarioPiloto.ts */
-.pr-cal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 400px; gap: 24px; margin-top: 16px; align-items: stretch; }
-.pr-cal-mes, .pr-cal-ley { background: #fff; border-radius: 16px; border-top: 8px solid var(--navy); box-shadow: 0 10px 36px rgba(7, 28, 69, .14); padding: 16px 20px 18px; min-width: 0; }
-.pr-cal-mes h3 { margin: 0 0 8px; font-size: 28px; font-weight: 800; color: var(--navy); text-transform: capitalize; line-height: 1.1; }
+/* 12 · Piloto: recorrido paso a paso por el calendario (diapositiva 'piloto'). Fechas en calendarioPiloto.ts */
+/* Barra de progreso con los 5 pasos */
+.pr-pil-izq { display: flex; flex-direction: column; min-width: 0; }
+.pr-pil-ruta { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: auto; padding-top: 24px; }
+.pr-pil-ruta .seg { min-width: 0; }
+.pr-pil-ruta .pista { height: 8px; border-radius: 4px; background: #dde3ee; overflow: hidden; }
+.pr-pil-ruta .pista > div { height: 100%; background: var(--yellow); transform-origin: 0 50%; }
+.pr-pil-ruta .fila { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.pr-pil-ruta .bola { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; font-weight: 800; border: 3px solid #c3cbda; color: #8d97aa; background: #fff; transition: background .35s, color .35s, border-color .35s, box-shadow .35s; }
+.pr-pil-ruta .seg.hecho .bola { background: var(--navy); border-color: var(--navy); color: #fff; }
+.pr-pil-ruta .seg.actual .bola { background: var(--yellow); border-color: var(--yellow); color: var(--navy); box-shadow: 0 0 0 6px rgba(255, 204, 0, .3); }
+.pr-pil-ruta .txt { min-width: 0; line-height: 1.15; }
+.pr-pil-ruta .txt b { display: block; font-size: 24px; font-weight: 800; color: #8d97aa; white-space: nowrap; transition: color .35s; }
+.pr-pil-ruta .txt span { display: block; font-size: 19px; font-weight: 700; color: #a3abba; white-space: nowrap; }
+.pr-pil-ruta .seg.hecho .txt b, .pr-pil-ruta .seg.actual .txt b { color: var(--navy); }
+.pr-pil-ruta .seg.hecho .txt span, .pr-pil-ruta .seg.actual .txt span { color: var(--muted); }
+
+/* Calendario (centro) + panel de explicación (derecha) */
+.pr-pil { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 600px; gap: 28px; margin-top: 22px; align-items: stretch; }
+.pr-cal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.pr-cal-mes { background: #fff; border-radius: 16px; border-top: 8px solid var(--navy); box-shadow: 0 10px 36px rgba(7, 28, 69, .14); padding: 14px 18px 18px; min-width: 0; }
+.pr-cal-mes h3 { margin: 0 0 6px; font-size: 32px; font-weight: 800; color: var(--navy); text-transform: capitalize; line-height: 1.1; }
 .pr-cal-mes h3 span { color: var(--muted); font-weight: 700; }
-.pr-cal-rejilla { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 22px; grid-auto-rows: 44px; gap: 4px; }
-.pr-cal-rejilla .cab { height: 24px; font-size: 16px; font-weight: 800; letter-spacing: .1em; color: var(--muted); text-align: center; align-self: end; }
+.pr-cal-rejilla { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 28px; grid-auto-rows: 80px; gap: 6px; }
+.pr-cal-rejilla .cab { font-size: 18px; font-weight: 800; letter-spacing: .1em; color: var(--muted); text-align: center; align-self: end; }
 .pr-cal-rejilla .cab.fin { opacity: .6; }
-.pr-cal-rejilla .dia { position: relative; border-radius: 8px; padding: 5px 8px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; color: var(--navy); }
-.pr-cal-rejilla .dia .n { font-size: 21px; font-weight: 800; line-height: 1; }
+.pr-cal-rejilla .dia { position: relative; border-radius: 10px; padding: 6px 5px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; color: var(--navy); transition: box-shadow .35s; }
+.pr-cal-rejilla .dia .n { font-size: 30px; font-weight: 800; line-height: 1; }
 .pr-cal-rejilla .dia.vacio { background: none; }
 .pr-cal-rejilla .dia.fuera { background: #f6f7f9; color: #a3abba; }
-.pr-cal-rejilla .dia.fin { opacity: .6; }
-.pr-cal-rejilla .dia.hito { opacity: 1; box-shadow: inset 0 0 0 4px var(--yellow); }
-.pr-cal-rejilla .dia .et { align-self: stretch; background: var(--yellow); color: var(--navy); border-radius: 4px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; text-align: center; line-height: 1.35; }
+.pr-cal-rejilla .dia.hito { box-shadow: inset 0 0 0 4px var(--yellow); }
+.pr-cal-rejilla .dia.foco { box-shadow: 0 0 0 4px var(--yellow), 0 6px 16px rgba(7, 28, 69, .22); }
+.pr-cal-rejilla .dia.clave { z-index: 2; box-shadow: 0 0 0 6px var(--yellow), 0 0 0 14px rgba(255, 204, 0, .35), 0 12px 30px rgba(7, 28, 69, .35); }
+.pr-cal-rejilla .dia .et { align-self: stretch; margin: 0 -2px; background: var(--yellow); color: var(--navy); border-radius: 5px; font-size: 12px; font-weight: 800; letter-spacing: 0; text-align: center; line-height: 1.45; white-space: nowrap; overflow: hidden; }
 
 /* Colores de fase (días del calendario y muestras de la leyenda) */
-.pr-cal .f-prep { background: #dfe7f4; color: var(--navy); }
-.pr-cal .f-servicio { background: var(--navy); color: #fff; }
-.pr-cal .f-analisis { background: #f1ebdc; color: var(--navy); }
+.pr-pil .f-prep { background: #dfe7f4; color: var(--navy); }
+.pr-pil .f-servicio { background: var(--navy); color: #fff; }
+.pr-pil .f-analisis { background: #f1ebdc; color: var(--navy); }
 
-.pr-cal-ley { border-top-color: var(--yellow); display: flex; flex-direction: column; gap: 3px; font-size: 16px; color: var(--text); }
-.pr-cal-ley .tit { font-size: 16px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.pr-cal-ley .tit.hitos { margin-top: 8px; }
-.pr-cal-ley .fase, .pr-cal-ley .hito { display: flex; align-items: center; gap: 12px; line-height: 1.25; }
-.pr-cal-ley .fase { align-items: flex-start; }
-.pr-cal-ley .fase i { margin-top: 2px; }
-.pr-cal-ley .fase small { display: block; font-size: 14px; color: var(--muted); line-height: 1.25; }
-.pr-cal-ley .fase b, .pr-cal-ley .hito b { color: var(--navy); margin-right: 4px; }
-.pr-cal-ley i { flex: none; width: 18px; height: 18px; border-radius: 4px; }
-.pr-cal-ley .hito i { background: #fff; box-shadow: inset 0 0 0 4px var(--yellow); }
-.pr-cal-ley .nota { margin-top: auto; font-size: 13px; color: var(--muted); }
-.pr-medimos-cab { display: flex; align-items: baseline; gap: 28px; margin-top: 18px; }
-.pr-medimos-cab b { font-size: 30px; font-weight: 800; color: var(--navy); }
-.pr-medimos-cab span { font-size: 24px; font-weight: 700; color: var(--muted); }
-.pr-kpis.pr-cal-kpis { margin-top: 10px; gap: 18px; }
-.pr-kpis.pr-cal-kpis .pr-tarjeta { padding: 16px 22px 18px; border-top-width: 6px; }
-.pr-kpis.pr-cal-kpis .pr-tarjeta .sub { font-size: 18px; margin-bottom: 8px; color: var(--navy); line-height: 1.3; }
-.pr-kpis.pr-cal-kpis .pr-tarjeta p { font-size: 22px; line-height: 1.35; }
-.pr-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; margin-top: 28px; }
-.pr-kpis .pr-tarjeta { padding: 24px 24px 22px; border-top-width: 8px; }
-.pr-kpis .pr-tarjeta .sub { font-size: 17px; margin-bottom: 6px; }
-.pr-kpis .pr-tarjeta h3 { font-size: 27px; }
-.pr-kpis .pr-tarjeta p { font-size: 20px; line-height: 1.4; }
-.pr-decision { display: flex; gap: 18px; margin-top: 26px; align-items: center; flex-wrap: wrap; font-size: 24px; color: var(--text); }
-.pr-decision .op { background: #fff; border-radius: 999px; padding: 10px 22px; border: 2px solid var(--line); font-weight: 700; }
-.pr-decision .op b { margin-right: 8px; }
-.pr-decision .op.go b { color: #1b6b60; }
-.pr-decision .op.adj b { color: #8a6a00; }
-.pr-decision .op.stop b { color: var(--red); }
+/* Panel de explicación de cada paso */
+.pr-pil-panel { position: relative; min-width: 0; }
+.pr-pil-panel > div { position: absolute; inset: 0; background: #fff; border-radius: 16px; border-left: 10px solid var(--yellow); box-shadow: 0 10px 36px rgba(7, 28, 69, .14); padding: 22px 30px 24px; display: flex; flex-direction: column; color: var(--text); }
+.pr-pil-panel .paso { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.pr-pil-panel .paso i { font-style: normal; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--yellow); color: var(--navy); font-size: 22px; letter-spacing: 0; }
+.pr-pil-panel .fecha { font-size: 54px; font-weight: 800; color: var(--navy); line-height: 1.05; letter-spacing: -.02em; margin-top: 12px; }
+.pr-pil-panel h3 { font-size: 38px; font-weight: 800; color: var(--navy); line-height: 1.12; margin: 6px 0 0; }
+.pr-pil-panel .sub { font-size: 24px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+.pr-pil-panel ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; }
+.pr-pil-panel ul li { position: relative; padding-left: 26px; font-size: 26px; line-height: 1.32; }
+.pr-pil-panel ul li::before { content: ''; position: absolute; left: 0; top: .5em; width: 12px; height: 12px; border-radius: 50%; background: var(--yellow); }
+.pr-pil-panel ul li b { color: var(--navy); }
+
+/* Paso 0: leyenda de fases */
+.pr-pil-panel .fases { display: grid; gap: 18px; margin-top: 18px; }
+.pr-pil-panel .fase { display: flex; gap: 16px; align-items: flex-start; }
+.pr-pil-panel .fase i { flex: none; width: 34px; height: 34px; border-radius: 8px; margin-top: 2px; }
+.pr-pil-panel .fase b { display: block; font-size: 28px; color: var(--navy); line-height: 1.2; }
+.pr-pil-panel .fase span { display: block; font-size: 23px; color: var(--muted); line-height: 1.3; }
+.pr-pil-panel .fase span b.r { display: inline; font-size: 23px; color: var(--navy); }
+.pr-pil-panel .nota { margin-top: auto; font-size: 20px; color: var(--muted); line-height: 1.35; }
+
+/* Paso 3: lo que medimos */
+.pr-pil-panel .medimos { display: grid; gap: 10px; margin-top: 14px; }
+.pr-pil-panel .med { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 10px 0 8px; border-top: 2px solid #e6eaf1; }
+.pr-pil-panel .med .k { grid-row: span 2; width: 38px; height: 38px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 20px; font-weight: 800; display: grid; place-items: center; align-self: start; }
+.pr-pil-panel .med b { font-size: 28px; color: var(--navy); line-height: 1.15; }
+.pr-pil-panel .med span { font-size: 21px; color: var(--text); line-height: 1.3; }
+.pr-pil-panel .med .pr-etiqueta { font-size: 15px; padding: 3px 8px; margin-left: 12px; vertical-align: 5px; }
+.pr-pil-panel .juntos { margin-top: auto; font-size: 26px; font-weight: 800; color: var(--navy); background: #fff4c2; border-radius: 10px; padding: 10px 16px; }
+
+/* Paso 5: día de la decisión (panel oscuro) */
+.pr-pil-panel > div.decide { background: var(--navy); color: #fff; border-left-color: var(--yellow); }
+.pr-pil-panel .decide .paso { color: rgba(255,255,255,.7); }
+.pr-pil-panel .decide .fecha { font-size: 96px; color: var(--yellow); }
+.pr-pil-panel .decide h3 { color: #fff; font-size: 40px; }
+.pr-pil-panel .decide .sub { color: rgba(255,255,255,.8); font-size: 26px; }
+.pr-salidas { display: grid; gap: 12px; margin-top: 20px; }
+.pr-salidas .salida { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 2px 16px; background: #fff; border-radius: 14px; border-left: 10px solid #1b6b60; padding: 12px 18px; }
+.pr-salidas .salida.adj { border-left-color: #d9a400; }
+.pr-salidas .salida.stop { border-left-color: var(--red); }
+.pr-salidas .s { grid-row: span 2; font-size: 40px; line-height: 1; color: #1b6b60; text-align: center; }
+.pr-salidas .adj .s { color: #8a6a00; }
+.pr-salidas .stop .s { color: var(--red); }
+.pr-salidas b { font-size: 32px; font-weight: 800; color: var(--navy); line-height: 1.1; }
+.pr-salidas span:last-child { font-size: 22px; color: var(--text); line-height: 1.3; }
+.pr-pil-panel .decide .nota { color: rgba(255,255,255,.75); font-size: 21px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-pil-ruta .bola, .pr-pil-ruta .txt b, .pr-cal-rejilla .dia { transition: none; }
+}
 
 /* 13 · Llamada a la acción */
 .pr-cta { display: grid; grid-template-columns: 1fr 560px; gap: 80px; align-items: center; flex: 1; }
@@ -408,3 +436,45 @@
 .pr-reto q { font-size: 44px; font-weight: 800; line-height: 1.15; color: var(--navy); quotes: '«' '»'; }
 .pr-giro .pr-honesta { font-size: 28px; font-style: italic; margin: 32px 0 0; color: rgba(255,255,255,.75); }
 .pr-cta .pr-lead b { color: var(--yellow); }
+
+/* Puente a la siguiente (diapositiva «problema») */
+.pr-puente-sig { margin-top: auto; padding-top: 28px; font-size: 34px; font-weight: 800; color: #fff; }
+.pr-puente-sig em { font-style: normal; color: var(--yellow, #ffcc00); }
+
+/* «El reto, visto desde dentro»: travesía de hoy con 3 momentos (horas y frases de src/data/journey.ts) */
+.pr-viaje-reto { display: flex; align-items: center; gap: 14px; margin-top: 22px; flex-wrap: wrap; }
+.pr-viaje-reto .et { font-size: 24px; font-weight: 700; color: rgba(255,255,255,.72); margin-right: 6px; }
+.pr-viaje-reto .parte { font-size: 22px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding: 8px 18px; border-radius: 999px; border: 2px solid rgba(255,255,255,.3); color: rgba(255,255,255,.65); transition: background .4s, color .4s, border-color .4s; }
+.pr-viaje-reto .parte.on { background: var(--yellow); border-color: var(--yellow); color: #071c45; }
+.pr-viaje { position: relative; height: 500px; margin-top: 26px; }
+.pr-viaje .linea { position: absolute; left: 0; right: 0; top: 247px; height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 18px, transparent 18px 30px); }
+.pr-viaje .linea::before, .pr-viaje .linea::after { content: ''; position: absolute; top: -9px; width: 24px; height: 24px; border-radius: 50%; background: #071c45; border: 5px solid #fff; }
+.pr-viaje .linea::before { left: -12px; }
+.pr-viaje .linea::after { right: -12px; }
+.pr-viaje .hecho { position: absolute; inset: 0; background: var(--yellow); border-radius: 3px; transform-origin: 0 50%; }
+.pr-viaje .barco { position: absolute; bottom: 8px; width: 96px; }
+.pr-viaje .barco svg { display: block; width: 96px; height: 38px; }
+.pr-viaje .extremo { position: absolute; top: 272px; font-size: 22px; font-weight: 700; color: rgba(255,255,255,.75); white-space: nowrap; }
+.pr-viaje .extremo b { color: #fff; font-size: 26px; margin-right: 6px; }
+.pr-viaje .extremo.ini { left: 0; }
+.pr-viaje .extremo.fin { right: 0; }
+.pr-viaje .carril-et { position: absolute; left: 0; display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--yellow); }
+.pr-viaje .carril-et.arriba { top: 120px; }
+.pr-viaje .carril-et.abajo { top: 350px; }
+.pr-viaje .marca, .pr-viaje .momento { position: absolute; inset: 0; pointer-events: none; }
+.pr-viaje .pin { position: absolute; top: 236px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--yellow); border: 5px solid #071c45; box-shadow: 0 0 0 6px rgba(255, 204, 0, .3); z-index: 2; }
+.pr-viaje .conector { position: absolute; width: 4px; margin-left: -2px; background: var(--yellow); border-radius: 2px; }
+.pr-viaje .pasajero .conector { top: 200px; height: 40px; }
+.pr-viaje .barra .conector { top: 260px; height: 30px; }
+.pr-viaje .caja-m { position: absolute; background: #fff; color: var(--text); border-radius: 18px; padding: 22px 26px; box-shadow: 0 18px 50px rgba(0,0,0,.3); }
+.pr-viaje .pasajero .caja-m { bottom: 300px; border-bottom: 8px solid var(--yellow); }
+.pr-viaje .barra .caja-m { top: 290px; border-top: 8px solid var(--yellow); }
+.pr-viaje .caja-m .ico { flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--navy); display: grid; place-items: center; }
+.pr-viaje .caja-m .ico svg { width: 44px; height: 44px; display: block; }
+.pr-viaje .caja-m .cab { display: flex; align-items: center; gap: 16px; }
+.pr-viaje .caja-m .h { font-size: 40px; font-weight: 800; color: var(--navy); line-height: 1; letter-spacing: -.01em; }
+.pr-viaje .caja-m .pild { font-size: 18px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; background: var(--yellow); color: #071c45; padding: 6px 14px; border-radius: 999px; white-space: nowrap; flex: none; line-height: 1.2; }
+.pr-viaje .caja-m q { display: block; quotes: '«' '»'; font-size: 28px; font-weight: 600; line-height: 1.3; color: var(--navy); margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .pr-viaje-reto .parte { transition: none; }
+}

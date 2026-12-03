@@ -3,7 +3,7 @@
 // El pie de cada diapositiva solo lleva el enlace «Más en …» a la web. Las cifras futuras se rotulan como objetivo o ejemplo.
 // Las diapositivas de marketing viven en ./marketing (DIAPOS_MARKETING) y se insertan tras la pregunta de marketing.
 import { useId, useState, type ReactNode } from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import AnuncioMovil from './AnuncioMovil'
@@ -16,7 +16,8 @@ import { PILOTO_DEFECTO } from '../data/costes'
 import { FO_OFICIAL } from '../data/canarias'
 import { PIEZAS_CAMPANA } from '../data/campana'
 import { EQUIPO, type Miembro } from '../data/equipo'
-import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, SEMANAS_PREP, SEMANAS_SERVICIO, diaLunes, faseDe, fechaCompleta, fechaCorta, fechaLarga, hitoDe, inicio, inicioServicio, rango } from './calendarioPiloto'
+import { PERFILES as PERFILES_JOURNEY } from '../data/journey'
+import { CABECERA_SEMANA, FASES, HITOS, MESES, MESES_PILOTO, SEMANAS_PREP, SEMANAS_SERVICIO, diaLunes, faseDe, fechaCompleta, fechaCorta, fechaLarga, hitoDe, inicio, inicioServicio, mismoDia, rango } from './calendarioPiloto'
 
 export type Tema = 'oscura' | 'clara'
 export type Contexto = { paso: number; activa: boolean }
@@ -280,10 +281,107 @@ const PERFILES: { nombre: string; franja: Franja; sticker: StickerId; fondo: str
 
 /* ------------------------------------------------------------------ visuales */
 
-/** Diapositiva del piloto: calendario (meses que cubre, de lunes a domingo), con leyenda de fases y las 3 fechas clave. Fechas en calendarioPiloto.ts. */
-function CalendarioPiloto() {
+/* Diapositiva del piloto: recorrido en 5 pasos por el calendario. Todas las fechas salen de calendarioPiloto.ts. */
+const faseServicio = FASES.find((f) => f.id === 'servicio')!
+const DIA_MS = 86_400_000
+const mayus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+/** «4 ene» (fechaCorta sin el día de la semana) */
+const diaMes = (f: Date) => fechaCorta(f).split(' ').slice(1).join(' ')
+
+type PasoPiloto = {
+  /** Etiqueta y fecha de la barra de progreso */
+  ruta: string
+  rutaFecha: string
+  /** Tramo destacado en el calendario (un solo día: desde = hasta) */
+  desde: Date
+  hasta: Date
+  /** Día que se destaca más (se agranda) */
+  clave?: Date
+  fecha: string
+  nombre: string
+  sub?: string
+}
+
+const PASOS_PILOTO: PasoPiloto[] = [
+  {
+    ruta: 'Arranque',
+    rutaFecha: diaMes(inicio),
+    desde: fasePrep.desde,
+    hasta: fasePrep.hasta,
+    clave: inicio,
+    fecha: mayus(fechaCorta(inicio)),
+    nombre: 'Arranque',
+    sub: `${fasePrep.nombre} · ${rango(fasePrep.desde, fasePrep.hasta)}`,
+  },
+  {
+    ruta: 'Servicio',
+    rutaFecha: diaMes(inicioServicio),
+    desde: inicioServicio,
+    hasta: inicioServicio,
+    clave: inicioServicio,
+    fecha: mayus(fechaCorta(inicioServicio)),
+    nombre: 'Primer día con servicio',
+  },
+  {
+    ruta: 'Medimos',
+    rutaFecha: rango(faseServicio.desde, faseServicio.hasta),
+    desde: faseServicio.desde,
+    hasta: faseServicio.hasta,
+    fecha: rango(faseServicio.desde, faseServicio.hasta),
+    nombre: `${SEMANAS_SERVICIO} semanas de servicio`,
+    sub: 'Lo que medimos',
+  },
+  {
+    ruta: 'Análisis',
+    rutaFecha: rango(faseAnalisis.desde, faseAnalisis.hasta),
+    desde: faseAnalisis.desde,
+    hasta: faseAnalisis.hasta,
+    fecha: rango(faseAnalisis.desde, faseAnalisis.hasta),
+    nombre: faseAnalisis.nombre,
+  },
+  {
+    ruta: 'Decisión',
+    rutaFecha: diaMes(diaDecision),
+    desde: diaDecision,
+    hasta: diaDecision,
+    clave: diaDecision,
+    fecha: mayus(fechaCorta(diaDecision)),
+    nombre: 'Día de la decisión',
+    sub: 'Deciden ustedes, con datos.',
+  },
+]
+
+/** Barra de progreso: los 5 pasos, que se encienden con cada clic. */
+function RutaPiloto({ paso }: { paso: number }) {
   return (
-    <Entra i={0} className="pr-cal">
+    <div className="pr-pil-ruta" aria-label="Recorrido del piloto">
+      {PASOS_PILOTO.map((p, i) => {
+        const n = i + 1
+        const estado = paso === n ? 'actual' : paso > n ? 'hecho' : ''
+        return (
+          <div className={`seg ${estado}`} key={p.ruta}>
+            <div className="pista">
+              <motion.div initial={false} animate={{ scaleX: paso >= n ? 1 : 0 }} transition={{ duration: 0.5, ease: EASE }} />
+            </div>
+            <div className="fila">
+              <span className="bola">{n}</span>
+              <span className="txt">
+                <b>{p.ruta}</b>
+                <span>{p.rutaFecha}</span>
+              </span>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Calendario del piloto (meses que cubre, de lunes a domingo). En cada paso, el tramo del paso a todo color y con halo; el resto, atenuado. */
+function CalendarioPiloto({ paso }: { paso: number }) {
+  const p = paso >= 1 ? PASOS_PILOTO[paso - 1] : null
+  return (
+    <div className="pr-cal">
       {MESES_PILOTO.map((m) => (
         <div className="pr-cal-mes" key={`${m.anio}-${m.mes}`}>
           <h3>
@@ -299,40 +397,306 @@ function CalendarioPiloto() {
               if (!f) return <div key={`v${i}`} className="dia vacio" />
               const fase = faseDe(f)
               const hito = hitoDe(f)
-              const cls = ['dia', fase ? `f-${fase.id}` : 'fuera', diaLunes(f) >= 5 ? 'fin' : '', hito ? 'hito' : ''].filter(Boolean).join(' ')
+              const fin = diaLunes(f) >= 5
+              const foco = !!p && f >= p.desde && f <= p.hasta
+              const clave = !!p?.clave && mismoDia(p.clave, f)
+              const cls = ['dia', fase ? `f-${fase.id}` : 'fuera', hito && !p ? 'hito' : '', foco ? 'foco' : '', clave ? 'clave' : ''].filter(Boolean).join(' ')
+              const base = fin ? 0.6 : 1
+              const orden = foco ? (f.getTime() - p!.desde.getTime()) / DIA_MS : 0
               return (
-                <div key={f.getTime()} className={cls} title={hito ? `${fechaCorta(f)} · ${hito.largo}` : undefined}>
+                <motion.div
+                  key={f.getTime()}
+                  className={cls}
+                  title={hito ? `${fechaCorta(f)} · ${hito.largo}` : undefined}
+                  initial={false}
+                  animate={{ opacity: !p || foco ? (foco ? Math.max(base, 0.85) : base) : 0.2, scale: clave ? (paso === PASOS_PILOTO.length ? 1.22 : 1.12) : 1 }}
+                  transition={{ duration: 0.45, ease: EASE, delay: foco ? Math.min(orden * 0.015, 0.4) : 0 }}
+                >
                   <span className="n">{f.getUTCDate()}</span>
                   {hito && <span className="et">{hito.corto}</span>}
-                </div>
+                </motion.div>
               )
             })}
           </div>
         </div>
       ))}
-      <div className="pr-cal-ley">
-        <div className="tit">Fases</div>
-        {FASES.map((f) => (
-          <div className="fase" key={f.id}>
-            <i className={`f-${f.id}`} />
-            <span>
-              <b>{f.nombre}</b> {rango(f.desde, f.hasta)}
-              <small>{f.detalle}</small>
-            </span>
+    </div>
+  )
+}
+
+/** Panel de explicación del paso (a la derecha del calendario). */
+function PanelPiloto({ paso }: { paso: number }) {
+  const total = PASOS_PILOTO.length
+  const p = paso >= 1 ? PASOS_PILOTO[paso - 1] : null
+  const cuerpo = (() => {
+    if (!p)
+      return (
+        <>
+          <div className="paso">El recorrido · {total} pasos</div>
+          <h3 style={{ marginTop: 12 }}>
+            Del {fechaLarga(inicio)} al {fechaLarga(diaDecision)}
+          </h3>
+          <div className="fases">
+            {FASES.map((f) => (
+              <div className="fase" key={f.id}>
+                <i className={`f-${f.id}`} />
+                <span>
+                  <b>{f.nombre}</b>
+                  <span>
+                    <b className="r">{rango(f.desde, f.hasta)}</b> · {f.detalle}
+                  </span>
+                </span>
+              </div>
+            ))}
           </div>
-        ))}
-        <div className="tit hitos">{HITOS.length} fechas clave</div>
-        {HITOS.map((h) => (
-          <div className="hito" key={h.id}>
-            <i />
-            <span>
-              <b>{fechaCorta(h.fecha)}</b> {h.largo}
-            </span>
-          </div>
-        ))}
-        <div className="nota">Fines de semana atenuados: el barco opera a diario.</div>
+          <p className="nota">Fechas orientativas. Fines de semana más claros: el barco opera a diario.</p>
+        </>
+      )
+    const cab = (
+      <>
+        <div className="paso">
+          <i>{paso}</i> Paso {paso} de {total}
+        </div>
+        <div className="fecha">{p.fecha}</div>
+        <h3>{p.nombre}</h3>
+        {p.sub && <div className="sub">{p.sub}</div>}
+      </>
+    )
+    switch (paso) {
+      case 1:
+        return (
+          <>
+            {cab}
+            <ul>
+              <li>Instalamos el conector de Ágora, el servidor y las tablets, y formamos a la barra.</li>
+              <li>
+                A la vez medimos <b>«el hoy», sin FredOnBoard</b>: espera en barra y venta por pasajero en el Bajamar y el Bañaderos.
+              </li>
+            </ul>
+          </>
+        )
+      case 2:
+        return (
+          <>
+            {cab}
+            <ul>
+              <li>
+                FredOnBoard arranca en el <b>Bajamar Express</b>.
+              </li>
+              <li>
+                El <b>Bañaderos Express</b> sigue igual: es el grupo de control.
+              </li>
+            </ul>
+          </>
+        )
+      case 3:
+        return (
+          <>
+            {cab}
+            <div className="medimos">
+              <div className="med">
+                <span className="k">1</span>
+                <b>Adopción</b>
+                <span>Parte del pasaje que pide por la app. Empieza de cero el {diaMes(inicioServicio)}.</span>
+              </div>
+              <div className="med">
+                <span className="k">2</span>
+                <b>
+                  Espera en barra<span className="pr-etiqueta">Ejemplo: ~10 % menos</span>
+                </b>
+                <span>Frente a la línea base y al Bañaderos.</span>
+              </div>
+              <div className="med">
+                <span className="k">3</span>
+                <b>
+                  Venta por pasajero<span className="pr-etiqueta">Objetivo: +{num(OBJETIVO_PILOTO * 100)} %</span>
+                </b>
+                <span>Frente a la línea base y al Bañaderos.</span>
+              </div>
+              <div className="med">
+                <span className="k">4</span>
+                <b>Carga de la tripulación</b>
+                <span>Encuesta semanal frente a la de la línea base.</span>
+              </div>
+            </div>
+            <div className="juntos">Los umbrales los fijamos juntos.</div>
+          </>
+        )
+      case 4:
+        return (
+          <>
+            {cab}
+            <ul>
+              <li>Cerramos el servicio y reunimos los datos de las {SEMANAS_SERVICIO} semanas.</li>
+              <li>
+                Comparamos con la <b>línea base</b> (el antes) y con el <b>Bañaderos</b> (el control).
+              </li>
+            </ul>
+          </>
+        )
+      default:
+        return (
+          <>
+            {cab}
+            <div className="pr-salidas">
+              {(
+                [
+                  ['go', '↗', 'Escalar', 'si se alcanzan los umbrales'],
+                  ['adj', '↻', 'Ajustar y repetir', 'una sola vez, 2–4 semanas'],
+                  ['stop', '■', 'Parar', 'si los datos no acompañan'],
+                ] as const
+              ).map(([c, s, t, d], i) => (
+                <motion.div key={c} className={`salida ${c}`} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, ease: EASE, delay: 0.35 + i * 0.12 }}>
+                  <span className="s">{s}</span>
+                  <b>{t}</b>
+                  <span>{d}</span>
+                </motion.div>
+              ))}
+            </div>
+            <p className="nota">Y se puede parar cualquier semana, sin esperar al final.</p>
+          </>
+        )
+    }
+  })()
+  return (
+    <div className="pr-pil-panel" aria-live="polite">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={paso}
+          className={paso === total ? 'decide' : undefined}
+          initial={{ opacity: 0, x: 28 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -16 }}
+          transition={{ duration: 0.35, ease: EASE }}
+        >
+          {cuerpo}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  )
+}
+
+/* «El reto, visto desde dentro»: una travesía de hoy en el Bajamar, con 3 momentos de fricción. Horas y frases de src/data/journey.ts */
+const pasoJourney = (perfil: 'pasajero' | 'barra', titulo: string) => {
+  const p = PERFILES_JOURNEY.find((x) => x.id === perfil)!.pasos.find((x) => x.titulo === titulo)
+  if (!p) throw new Error(`journey.ts: no encuentro «${titulo}» (${perfil})`)
+  return p
+}
+/** «Jueves · 08:40» → «08:40» */
+const horaDe = (hora: string) => hora.match(/\d{1,2}:\d{2}/)?.[0] ?? hora
+const minutos = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+const pasosPasajero = PERFILES_JOURNEY.find((x) => x.id === 'pasajero')!.pasos
+const TRAV_INICIO = horaDe(pasosPasajero.find((x) => x.fase === 'Embarque')!.hora)
+const TRAV_FIN = horaDe(pasosPasajero[pasosPasajero.length - 1].hora)
+/** Posición (0..1) de una hora en la línea de la travesía */
+const enLinea = (hhmm: string) => (minutos(hhmm) - minutos(TRAV_INICIO)) / (minutos(TRAV_FIN) - minutos(TRAV_INICIO))
+
+type IcoMomento = 'cola' | 'reloj' | 'caja'
+const MOMENTOS: { reto: string; carril: 'pasajero' | 'barra'; ico: IcoMomento; hora: string; texto: string }[] = [
+  { reto: 'Comprar más', carril: 'pasajero', ico: 'cola', ...(({ hora, dolor }) => ({ hora: horaDe(hora), texto: dolor }))(pasoJourney('pasajero', 'Pide sin levantarse')) },
+  { reto: 'Esperar menos', carril: 'pasajero', ico: 'reloj', ...(({ hora, dolor }) => ({ hora: horaDe(hora), texto: dolor }))(pasoJourney('pasajero', 'Aviso y recogida en segundos')) },
+  { reto: 'Sin añadir personal', carril: 'barra', ico: 'caja', ...(({ hora, dolor }) => ({ hora: horaDe(hora), texto: dolor }))(pasoJourney('barra', 'Prepara sin interrupciones')) },
+]
+
+/** Iconos planos de cada momento (amarillo y blanco sobre navy) */
+function IcoTravesia({ ico }: { ico: IcoMomento }) {
+  const Y = C.yellow
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden focusable="false">
+      {ico === 'cola' && (
+        <>
+          {[10, 26, 42].map((x, i) => (
+            <g key={x} opacity={i === 2 ? 1 : 0.55}>
+              <circle cx={x + 6} cy={22} r={6} fill={i === 2 ? Y : '#fff'} />
+              <path d={`M${x - 3} 50 a9 12 0 0 1 18 0Z`} fill={i === 2 ? Y : '#fff'} />
+            </g>
+          ))}
+          <path d="M6 56 h52" stroke="#fff" strokeWidth={3} strokeLinecap="round" opacity={0.5} />
+        </>
+      )}
+      {ico === 'reloj' && (
+        <>
+          <circle cx={32} cy={34} r={22} fill="none" stroke="#fff" strokeWidth={5} />
+          <path d="M32 20 v14 l9 7" stroke={Y} strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M26 7 h12" stroke="#fff" strokeWidth={5} strokeLinecap="round" />
+        </>
+      )}
+      {ico === 'caja' && (
+        <>
+          <rect x={14} y={10} width={30} height={14} rx={3} fill="#fff" />
+          <rect x={8} y={28} width={48} height={24} rx={4} fill={Y} />
+          {[16, 26, 36].map((x) => (
+            <rect key={x} x={x} y={34} width={6} height={5} rx={1} fill={C.navy} />
+          ))}
+          <rect x={46} y={34} width={4} height={12} rx={1} fill={C.navy} />
+          <path d="M4 56 h56" stroke="#fff" strokeWidth={3} strokeLinecap="round" opacity={0.5} />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/** Línea de la travesía: embarque → llegada, con los momentos arriba (pasajero) y abajo (barra). */
+function TravesiaHoy({ paso }: { paso: number }) {
+  // Hueco de cada tarjeta, en % del ancho: termina un poco a la derecha de su marca; si ya hay una tarjeta en el carril, va a continuación.
+  const huecos: { left: number; right: number }[] = []
+  const finCarril: Record<string, number> = {}
+  MOMENTOS.forEach((m) => {
+    const x = enLinea(m.hora) * 100
+    const previo = finCarril[m.carril]
+    const h = previo === undefined ? { left: Math.max(24, x - 42), right: Math.max(0, 100 - x - 2) } : { left: previo + 2, right: 0 }
+    finCarril[m.carril] = 100 - h.right
+    huecos.push(h)
+  })
+  const ultimo = paso >= 1 ? enLinea(MOMENTOS[Math.min(paso, MOMENTOS.length) - 1].hora) : 0
+  return (
+    <div className="pr-viaje">
+      <div className="carril-et arriba">
+        <Icon name="users" size={30} /> El pasajero
       </div>
-    </Entra>
+      <div className="carril-et abajo">
+        <Icon name="food" size={30} /> En la barra
+      </div>
+      <div className="linea">
+        <motion.div className="hecho" initial={false} animate={{ scaleX: ultimo }} transition={{ duration: 0.7, ease: EASE }} />
+        <motion.div className="barco" initial={false} animate={{ left: `${ultimo * 100}%`, x: ultimo > 0 ? -112 : 0 }} transition={{ duration: 0.7, ease: EASE }}>
+          <FerrySvg />
+        </motion.div>
+      </div>
+      <div className="extremo ini">
+        <b>{TRAV_INICIO}</b> Embarque · Santa Cruz
+      </div>
+      <div className="extremo fin">
+        <b>{TRAV_FIN}</b> Llegada · Agaete
+      </div>
+      {MOMENTOS.map((m, i) => {
+        const x = enLinea(m.hora) * 100
+        const ver = paso >= i + 1
+        return (
+          <div key={m.reto}>
+            <Revela ver={ver} className={`marca ${m.carril}`}>
+              <span className="pin" style={{ left: `${x}%` }} />
+              <span className="conector" style={{ left: `${x}%` }} />
+            </Revela>
+            <Revela ver={ver} retardo={0.1} className={`momento ${m.carril}`}>
+              <div className="caja-m" style={{ left: `${huecos[i].left}%`, right: `${huecos[i].right}%` }}>
+                <div className="cab">
+                  <span className="ico">
+                    <IcoTravesia ico={m.ico} />
+                  </span>
+                  <b className="h">{m.hora}</b>
+                  <span className="pild">{m.reto}</span>
+                </div>
+                <q>{m.texto}</q>
+              </div>
+            </Revela>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -750,54 +1114,42 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     ),
   },
 
-  /* Contexto: el problema */
+  /* Contexto: el reto visto desde dentro (una travesía de hoy) */
   {
     id: 'problema',
-    titulo: 'El problema',
+    titulo: 'El reto, visto desde dentro',
     tema: 'oscura',
-    pasos: 3,
+    pasos: MOMENTOS.length,
     tiempo: '2:15–3:15',
     notas: [
-      'CONTEXTO. «Primero, el barco tal como es hoy. Son datos oficiales del reto, de enero a abril.»',
-      `(clic) «${eur(totales.facturacion)} en cuatro meses en la cafetería del Bajamar.» (clic) «Y el ${pct(pesoManana)} de eso se concentra en la mañana, justo cuando el barco suelta amarras.»`,
-      `(clic) «Pero lo que más nos llamó la atención es esto: con ${eur(totales.consumoPorPasajero, 2)} por pasajero y un ticket medio de ${eur(totales.ticketMedio, 2)}, solo compra algo ≈ ${pct(derivados.tasaCompra)} de los pasajeros.» Si preguntan: es un cálculo propio, gasto por pasajero ÷ ticket medio.`,
-      'Remate, mirando a la sala: «El problema no es que la gente no tenga hambre. Es que tres de cada cuatro pasajeros se bajan en Agaete sin haber comprado nada. Cada uno de ellos era una venta que ya estaba a bordo.»',
+      `PUENTE CON LA ANTERIOR. «Acabamos de decir el reto en una frase. Esto ustedes lo ven en los números; nosotros nos fuimos a verlo desde dentro: una travesía de mañana en el Bajamar Express, de Santa Cruz a Agaete.» Señalad la línea: embarque a las ${TRAV_INICIO}, llegada a las ${TRAV_FIN}.`,
+      `(clic 1) COMPRAR MÁS. «${MOMENTOS[0].hora}. La pasajera quiere un café. Tiene que levantarse, hacer cola y, a veces, descubrir que lo que quería se ha agotado. Muchos no compran por eso: es una venta que ya estaba a bordo y se pierde.» Si preguntan por la cifra: con ${eur(totales.consumoPorPasajero, 2)} por pasajero y ${eur(totales.ticketMedio, 2)} de ticket medio, solo compra algo ≈ ${pct(derivados.tasaCompra)} de los pasajeros (cálculo propio, gasto por pasajero ÷ ticket medio).`,
+      `(clic 2) ESPERAR MENOS. «${MOMENTOS[1].hora}. Ha pedido. Y ahora espera de pie, junto a la barra, sin saber cuándo estará listo.» Si preguntan: el ${pct(pesoManana)} de la facturación es de mañana (${franjas[0].horas}), justo cuando se forma la cola.`,
+      `(clic 3) SIN AÑADIR PERSONAL. «Y a la misma hora, ${MOMENTOS[2].hora}, al otro lado de la barra: la tripulación toma nota, cobra y prepara a la vez. Eso es lo que alarga la cola, y no se arregla poniendo a más gente.» Si preguntan: ${totales.cafeterias} cafeterías para hasta ${num(totales.capacidadPax)} plazas en ${totales.duracionMin} minutos; ${eur(totales.facturacion)} en cuatro meses (ene–abr 2026).`,
+      'Pausa y leed el remate: «¿Alguien lo ha resuelto ya? Fuimos a mirar fuera.» Pasad a la siguiente. Cuidado al hablar: en el Bajamar no hay asiento asignado; decid «sin levantarse», «la mesa» o «el salón».',
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
-        <Rotulo>El punto de partida · Bajamar Express · ene–abr 2026</Rotulo>
-        <h2 className="pr-h2">
-          {totales.duracionMin} minutos, {num(totales.capacidadPax)} plazas y {totales.cafeterias} cafeterías. <em>¿Y las ventas?</em>
+        <Rotulo>El reto, visto desde dentro · Bajamar Express, hoy</Rotulo>
+        <h2 className="pr-h2" style={{ fontSize: 68, marginTop: 18 }}>
+          Una travesía de hoy, <em>momento a momento</em>
         </h2>
-        <div className="pr-cifras">
-          <Revela ver={paso >= 1} className="pr-cifra">
-            <div className="v">
-              {num(totales.facturacion / 1000)}
-              <small> k€</small>
-            </div>
-            <div className="l">
-              de facturación en cuatro meses, en {num(totales.tickets)} tickets ({eur(totales.ticketMedio, 2)} de ticket medio).
-            </div>
-          </Revela>
-          <Revela ver={paso >= 2} className="pr-cifra">
-            <div className="v">
-              {num(pesoManana * 100)}
-              <small> %</small>
-            </div>
-            <div className="l">
-              se factura por la mañana ({franjas[0].horas}): {eur(franjas[0].facturacion)}. Es el pico.
-            </div>
-          </Revela>
-          <Revela ver={paso >= 3} className="pr-cifra">
-            <div className="v">
-              ≈ {num(derivados.tasaCompra * 100)}
-              <small> %</small>
-            </div>
-            <div className="l">de los pasajeros compra algo. Unos 3 de cada 4 no compran nada.</div>
-          </Revela>
+        <div className="pr-viaje-reto">
+          <span className="et">El reto</span>
+          {MOMENTOS.map((m, i) => (
+            <span key={m.reto} className={`parte${paso >= i + 1 ? ' on' : ''}`}>
+              {m.reto}
+            </span>
+          ))}
         </div>
+        <Entra i={0}>
+          <TravesiaHoy paso={paso} />
+        </Entra>
+        <Revela ver={paso >= MOMENTOS.length} className="pr-puente-sig" retardo={0.6}>
+          ¿Alguien lo ha resuelto ya? <em>Fuimos a mirar fuera →</em>
+        </Revela>
         <Pie>
-          <Mas to="/datos">Evidencia › Datos Bajamar</Mas>
+          <Mas to="/journey">Producto › User journey</Mas> y <Mas to="/datos">Evidencia › Datos Bajamar</Mas>
         </Pie>
       </div>
     ),
@@ -1302,90 +1654,38 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     ),
   },
 
-  /* El piloto */
+  /* El piloto: recorrido paso a paso por el calendario hasta el día de la decisión (incluye la decisión) */
   {
     id: 'piloto',
     titulo: 'El piloto',
     tema: 'clara',
-    pasos: 1,
-    tiempo: '15:25–16:25',
+    pasos: PASOS_PILOTO.length,
+    tiempo: '15:25–16:55',
     notas: [
-      'PILOTO. «No les pedimos que nos crean. Les pedimos seis semanas.»',
-      `«Bajamar Express, una cafetería y la franja de mañana. ${SEMANAS_PREP} semanas de preparación y línea base, y ${SEMANAS_SERVICIO} de servicio. Y un grupo de control: el Bañaderos Express.» Señalad el calendario. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a la agenda de Fred. Olsen y a la de los proveedores.`,
-      `«Del ${fechaLarga(fasePrep.desde)} al ${fechaLarga(fasePrep.hasta)} instalamos el conector de Ágora, el servidor y las tablets, y formamos a la barra. Y a la vez medimos cómo está hoy, sin FredOnBoard: la espera en barra y la venta por pasajero, en el Bajamar y en el Bañaderos. Esa es la línea base: la foto del antes.»`,
-      `«El ${fechaLarga(inicioServicio)} arranca el servicio en el Bajamar; el Bañaderos sigue como siempre. La semana del ${fechaLarga(faseAnalisis.desde)} comparamos los datos con la línea base y con el Bañaderos, y el ${fechaLarga(diaDecision)} deciden.»`,
-      '(clic) «Lo que medimos son cuatro cosas: adopción, espera en barra, venta por pasajero y carga de la tripulación. La adopción empieza de cero el primer día de servicio; las otras tres se comparan con la línea base y con el Bañaderos.» Leed solo los titulares. «Los umbrales los fijamos juntos antes de empezar.»',
+      `PILOTO (15:25–15:40). «No les pedimos que nos crean. Les pedimos seis semanas.» «Bajamar Express, una cafetería y la franja de mañana. ${SEMANAS_PREP} semanas de preparación y línea base, ${SEMANAS_SERVICIO} de servicio y una de análisis. Y un grupo de control: el Bañaderos Express.» Señalad el calendario y sus tres colores. Las fechas suponen que empezamos el ${fechaCompleta(inicio)}: son orientativas, sujetas a la agenda de Fred. Olsen y a la de los proveedores.`,
+      `(clic 1 · hasta 15:55) «Paso 1: el ${fechaLarga(inicio)} arrancamos. Hasta el ${fechaLarga(fasePrep.hasta)} instalamos el conector de Ágora, el servidor y las tablets, y formamos a la barra. Y a la vez medimos cómo está hoy, sin FredOnBoard: la espera en barra y la venta por pasajero, en el Bajamar y en el Bañaderos. Esa es la línea base: la foto del antes.»`,
+      `(clic 2 · hasta 16:05) «Paso 2: el ${fechaLarga(inicioServicio)}, primer día con servicio. FredOnBoard arranca en el Bajamar; el Bañaderos sigue como siempre y hace de control.»`,
+      `(clic 3 · hasta 16:30) «Paso 3: ${SEMANAS_SERVICIO} semanas de servicio, hasta el ${fechaLarga(faseServicio.hasta)}. Medimos cuatro cosas: adopción, espera en barra, venta por pasajero y carga de la tripulación. La adopción empieza de cero; las otras tres se comparan con la línea base y con el Bañaderos.» Leed solo los titulares. «Los umbrales los fijamos juntos antes de empezar.»`,
+      `(clic 4 · hasta 16:40) «Paso 4: la semana del ${fechaLarga(faseAnalisis.desde)}, análisis. Comparamos los datos con la línea base y con el Bañaderos.»`,
+      `(clic 5 · hasta 16:55) Despacio: «Paso 5: ${diaDecisionTexto}. Ese día deciden ustedes, con datos. Tres salidas. Escalar, si lo que medimos alcanza los umbrales acordados. Ajustar y repetir, una sola vez y de dos a cuatro semanas. O parar. Y se puede parar cualquier semana, sin esperar al final.»`,
+      `Interacción pactada (en el paso 3 o en el 5): «¿Qué número tendrían que ver el ${fechaLarga(diaDecision)} para decir que sí? Apúntenlo.»`,
+      'Pausa. «Y para que no tengan que esperar a febrero para probarlo…» Pasad a la llamada a la acción.',
       'Si preguntan cómo se mide algo que aún no se ha desplegado: la línea base no mide FredOnBoard, mide el barco tal como está hoy. Si preguntan por qué bastan dos semanas de preparación: lo que depende de terceros (licencia del módulo de integración de Ágora, acuerdos de recogida y pago) se pide antes del arranque.',
       'Si preguntan por el ~10 % de la espera: es un ejemplo prudente. En el benchmark, un proveedor de navieras habla de hasta un 70 % menos de colas y, en estadios, Oracle estima +43 % de gasto si la espera baja a la mitad; son datos comerciales. La web del piloto propone umbrales de partida (p. ej., ≥ 5 % de adopción en las semanas 3 y 4 de servicio) para acordarlos con ustedes.',
-      `Interacción pactada: «¿Qué número tendrían que ver el ${fechaLarga(diaDecision)} para decir que sí? Apúntenlo.»`,
     ],
     contenido: ({ paso }) => (
       <div className="pr-slide">
         <Rotulo>El piloto · Bajamar Express · franja de mañana · control: Bañaderos Express</Rotulo>
-        <h2 className="pr-h2" style={{ fontSize: 60, marginTop: 16 }}>
+        <h2 className="pr-h2" style={{ fontSize: 60, marginTop: 14 }}>
           {SEMANAS_PREP + SEMANAS_SERVICIO} semanas para decidir <em>con datos</em>
         </h2>
-        <CalendarioPiloto />
-        <Revela ver={paso >= 1}>
-          <div className="pr-medimos-cab">
-            <b>Lo que medimos</b>
-            <span>Los umbrales los fijamos juntos.</span>
+        <Entra i={0} className="pr-pil">
+          <div className="pr-pil-izq">
+            <CalendarioPiloto paso={paso} />
+            <RutaPiloto paso={paso} />
           </div>
-          <div className="pr-tarjetas pr-kpis pr-cal-kpis">
-            <Tarjeta sub="1 · Adopción">
-              <p>Qué parte del pasaje pide por la app. Antes no existe: se mide desde el {fechaLarga(inicioServicio)}.</p>
-            </Tarjeta>
-            <Tarjeta franja="navy" sub="2 · Espera en barra">
-              <p>Frente a la línea base y al Bañaderos. P. ej., ~10 % menos espera.</p>
-            </Tarjeta>
-            <Tarjeta franja="naranja" sub="3 · Venta por pasajero">
-              <p>Frente a la línea base y al Bañaderos. P. ej., el +10 % del objetivo.</p>
-            </Tarjeta>
-            <Tarjeta sub="4 · Carga de la tripulación">
-              <p>Encuesta semanal durante el servicio frente a la de la línea base.</p>
-            </Tarjeta>
-          </div>
-        </Revela>
-        <Pie>
-          <Mas to="/piloto">Negocio › Piloto (PoC)</Mas>
-        </Pie>
-      </div>
-    ),
-  },
-
-  /* La decisión */
-  {
-    id: 'decision',
-    titulo: 'La decisión',
-    tema: 'oscura',
-    pasos: 1,
-    tiempo: '16:25–16:55',
-    notas: [
-      `DECISIÓN. Despacio: «${diaDecisionTexto}. Ese día deciden ustedes, con datos.»`,
-      '(clic) «Tres salidas. Escalar, si lo que medimos alcanza los umbrales acordados. Ajustar y repetir, una sola vez y de dos a cuatro semanas. O parar. Y se puede parar cualquier semana, sin esperar al final.»',
-      'Pausa. «Y para que no tengan que esperar a febrero para probarlo…» Pasad a la llamada a la acción.',
-    ],
-    contenido: ({ paso }) => (
-      <div className="pr-slide pr-decide">
-        <Rotulo>El piloto · fin de la semana de análisis</Rotulo>
-        <h1 className="pr-h1">
-          {diaDecisionTexto}: <em>deciden con datos.</em>
-        </h1>
-        <div className="pr-salidas">
-          {(
-            [
-              ['go', '↗', 'Escalar', 'si se alcanzan los umbrales'],
-              ['adj', '↻', 'Ajustar y repetir', 'una sola vez, 2–4 semanas'],
-              ['stop', '■', 'Parar', 'si los datos no acompañan'],
-            ] as const
-          ).map(([c, s, t, d], i) => (
-            <Revela key={c} ver={paso >= 1} retardo={i * 0.15} className={`salida ${c}`}>
-              <span className="s">{s}</span>
-              <b>{t}</b>
-              <span>{d}</span>
-            </Revela>
-          ))}
-        </div>
+          <PanelPiloto paso={paso} />
+        </Entra>
         <Pie>
           <Mas to="/piloto">Negocio › Piloto (PoC)</Mas>
         </Pie>
