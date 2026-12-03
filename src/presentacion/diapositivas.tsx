@@ -633,7 +633,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
     notas: [
       'PRESENTACIÓN. Una frase, despacio: «FredOnBoard es el compañero de viaje digital de Fred. Olsen Express.»',
       'Señalad la línea del reto y leedla despacio: «Ustedes lo dijeron así: comprar más, esperar menos, sin añadir personal.» Pausa. «Ese es el criterio con el que queremos que nos juzguen hoy.»',
-      'Señalad las tarjetas de izquierda a derecha: «Tres perfiles, un mismo pedido. El pasajero pide desde el asiento y recoge sin cola. La barra lo recibe ordenado por franja. Y el manager ve el barco en vivo.»',
+      'Señalad las tarjetas de izquierda a derecha: «Tres perfiles, un mismo pedido. El pasajero pide sin levantarse y recoge sin cola. La barra lo recibe ordenado por franja. Y el manager ve el barco en vivo.»',
       'Remate: «Comprar más, esperar menos, sin añadir personal. Esa frase la van a oír varias veces hoy, y al final les pediremos que la comprueben ustedes.»',
       'Si os preguntan de dónde sale el reto: del resumen que publicó la prensa el 31 de octubre (PortalCruceros).',
     ],
@@ -651,7 +651,7 @@ export const DIAPOSITIVAS: Diapositiva[] = [
         <div className="pr-tarjetas pr-roles">
           {(
             [
-              ['phone', 'Pasajero', 'Pide desde el asiento y recoge sin cola', 'amarilla'],
+              ['phone', 'Pasajero', 'Pide sin levantarte y recoge sin cola', 'amarilla'],
               ['food', 'Barra', 'Recibe los pedidos ordenados por franja', 'navy'],
               ['trend', 'Manager', 'Ve el barco en vivo y decide con datos', 'naranja'],
             ] as const

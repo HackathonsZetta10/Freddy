@@ -4,7 +4,7 @@
 // un móvil cae sobre la mesa vista en picado → un punto de contacto hace scroll por el feed con
 // inercia → frena en el anuncio de FredOnBoard (stories B7) → toque en «Pide ya» → la cámara
 // atraviesa la pantalla → el móvil flota sobre el mar con el Bajamar Express en parallax (pide y
-// zarpa) → la cámara entra en el barco: salón de butacas con el pedido «En preparación» → vuelta al
+// zarpa) → la cámara entra en el barco: salón con mesas y bancos corridos y el pedido «En preparación» → vuelta al
 // mar con el aviso → la cafetería: pantalla de pedidos, QR, «✓ Entregado» y la bandeja → cierre.
 //
 // La barra espaciadora (o el botón ⏯) pausa y reanuda: se congelan el reloj y el AudioContext.
@@ -15,8 +15,9 @@
 // Los efectos de sonido están en SONIDOS, junto a las escenas, con los mismos tiempos.
 //
 // Solo se animan `transform` y `opacity` (más `visibility` para apagar capas que no se ven).
-// Los interiores (salón y cafetería) son escenas CSS 3D: planos con `preserve-3d` y una cámara con
-// `perspective`, igual que la mesa.
+// Los interiores (salón y cafetería) son ilustraciones 2D planas: un SVG pintado a su tamaño final y
+// una «cámara» que es un solo transform 2D (escala ≤ 1 y un giro leve), sin preserve-3d ni perspective.
+// En el barco no hay asiento asignado: el salón tiene mesas con bancos corridos y tarjetas QR de mesa.
 // Lienzo interno fijo de 1920×1080 que se escala al contenedor (16:9).
 //
 // Rendimiento y nitidez:
@@ -34,8 +35,13 @@
 //   hidden`) ~1,8 s antes de verse, escalonados para no coincidir; los interiores, además, con la
 //   cámara en su pose final (la más cercana) para que se rastericen a su resolución máxima.
 // · Sin `filter` en ninguna capa; `will-change` solo en lo que se anima con escala final ≤ 1.
-// · El salón tiene ~17 planos 3D: las filas del fondo son un único SVG con la perspectiva ya calculada;
-//   el mar de las ventanas es un degradado CSS que solo se desplaza con `transform`.
+// · Salón y cafetería: una capa grande estática + capas pequeñas para lo que se mueve (mar de las
+//   ventanas, tarjeta, pantalla de pedidos, vapor, LED, bandeja). Se pre-rasterizan en el segundo 0 y
+//   quedan con opacidad 0 (conservan sus teselas) hasta su pre-pintado; el mar, igual.
+// · Las escenas se montan al principio como elementos estables (useMemo): cambiar de escena no
+//   re-renderiza nada. Lo que cambia dentro de una capa estática tiene capa propia (will-change).
+// · El canto del móvil son 6 láminas (antes 12): cada una es un plano del tamaño del móvil que la GPU
+//   compone en cada fotograma (con DPR 3, lo que más pesaba en la mesa y en el scroll).
 // · Modo ligero: si los 2 primeros segundos van a menos de ~40 fps, se apagan las capas más caras
 //   (olas de primer plano, vapor, reflejos, destellos…) hasta el final.
 // · Medidor: con `fps=1` en el hash (p. ej. `#/presentacion?d=2&fps=1`) se ven los fps en vivo y, al
@@ -79,7 +85,7 @@ const ESCENAS = [
   { id: 'anuncio', dur: 5.5 }, // 12,5 – 18,0  frena en el anuncio; la cámara se acerca; stories
   { id: 'toque', dur: 3 }, //     18,0 – 21,0  toque en «Pide ya» y la cámara atraviesa la pantalla (capa plana desde 19,6)
   { id: 'pide', dur: 4.5 }, //    21,0 – 25,5  sale al mar (capa plana hasta 22,2): pedido confirmado y pagado
-  { id: 'abordo', dur: 9 }, //    25,5 – 34,5  zarpa el barco (mar) y entramos al salón de butacas (28,1)
+  { id: 'abordo', dur: 9 }, //    25,5 – 34,5  zarpa el barco (mar) y entramos al salón (28,1)
   { id: 'aviso', dur: 4.5 }, //   34,5 – 39,0  vuelta al mar: «Tu pedido está listo» + vibración
   { id: 'recoge', dur: 6.5 }, //  39,0 – 45,5  la cafetería: B-27 en pantalla, QR, «✓ Entregado», bandeja
   { id: 'cierre', dur: 5.5 }, //  45,5 – 51,0  el móvil gira y se aleja; marca y claim
@@ -114,7 +120,7 @@ const ROTULO_AP = { entra: 0.05, sale: 2.9 }
 const PLANO_A = T0 + 1.6 // 19,6 s
 /** Alejamiento en «pide»: hasta aquí manda la capa plana; desde aquí, el móvil 3D del mar. */
 const CAMBIO_B = P0 + 1.2 // 22,2 s
-/** La cámara entra en el barco: salón de butacas (dentro de «abordo», hasta el final de la escena). */
+/** La cámara entra en el barco: el salón (dentro de «abordo», hasta el final de la escena). */
 const SALON = B0 + 2.6 // 28,1 s
 /** Cafetería: ocupa toda la escena «recoge» y sigue de fondo bajo el cierre. */
 const BARRA = R0
@@ -126,7 +132,7 @@ const MW = 400
 const MH = 820
 const BISEL = 13
 const GROSOR = 30
-const CAPAS = 12 // láminas que forman el canto metálico en 3D
+const CAPAS = 6 // láminas que forman el canto metálico en 3D (cada una es un plano del tamaño del móvil que la GPU compone en cada fotograma)
 const SW = MW - BISEL * 2 // 374: ancho de la pantalla
 const SH = MH - BISEL * 2 // 794
 
@@ -165,14 +171,6 @@ const escalaMesa = (z: number) => PERSP_MESA / (PERSP_MESA - z)
 
 /** Resolución a la que se pinta la cara plana del móvil: la escala con la que termina el zoom (≈ 5,65). */
 const Z_CARA = SC_LLENO * F_MAR
-/**
- * Resolución de la réplica plana de la mesa. La mesa solo se ve hasta que la tapa la cortinilla
- * (escala ≈ 2,3); desde SAT_MESA su escala se satura con suavidad en Z_MESA, así nunca pasa de 1.
- */
-const Z_MESA = 2.6
-const SAT_MESA = 2.1
-const escalaMesaPlano = (s: number) =>
-  s <= SAT_MESA ? s : Z_MESA - (Z_MESA - SAT_MESA) * Math.exp(-(s - SAT_MESA) / (Z_MESA - SAT_MESA))
 /**
  * Transform de una capa pintada a resolución `z` (ver <CapaHD>) que equivale a `translate(tx, ty)
  * scale(s)` desde el centro del lienzo sobre el contenido a escala 1. Su escala, s / z, nunca pasa de 1.
@@ -435,6 +433,15 @@ const fCamZ = tramos(
   [lineal, easeInOut, lineal, acelera],
 )
 
+/**
+ * La réplica plana de la mesa solo sigue el zoom un instante: desde PLANO_A se funde a oscuro hasta
+ * MESA_FIN mientras la cara del móvil sigue creciendo. Se pinta a la escala que alcanza en MESA_FIN
+ * (≈ 1,5), así nunca pasa de 1 y su capa es pequeña (antes, a ×2,6: cientos de MB de teselas que la
+ * GPU desalojaba y volvía a rasterizar a mitad del zoom).
+ */
+const MESA_FIN = PLANO_A + 0.45
+const Z_MESA = escalaMesa(fCamZ(MESA_FIN))
+
 const fPantallaOn = rampa(CAIDA + 1.95, CAIDA + 2.35)
 const fCtaO = rampa(AD_LLEGA, AD_LLEGA + 0.1)
 const fCtaS = tramos(
@@ -464,13 +471,18 @@ const fLuzMesa = (v: number) => 1 - rampa(T0 + 0.9, PLANO_A - 0.05)(v)
 // Se dibujan ya a su tamaño final (×VELO_FIN) y la capa crece de fVeloS/VELO_FIN hasta 1.
 const fVeloO = tramos([[T0 + 1.3, 0], [T0 + 2.1, 0.6], [T0 + 2.6, 0]])
 const VELO_FIN = 1.9
-const fVeloS = tramos([[T0 + 1.3, 0.6], [T0 + 2.6, VELO_FIN]], easeIn)
+const PRE_VELO: [number, number] = [A0 + 3.3, A0 + 3.55]
+// (solo de 1,3 a VELO_FIN: con un margen de escala corto la GPU no vuelve a rasterizar las líneas)
+const fVeloS = tramos([[T0 + 1.3, 1.3], [T0 + 2.6, VELO_FIN]], easeIn)
 /**
- * Pre-pintado de las réplicas planas (con opacidad 0,001 y a escala 1, su resolución final): la mesa
- * desde T0 − 0,2 y la cara del móvil desde T0 + 0,1 (escalonadas). Se ven desde PLANO_A (≥ 1,5 s después).
+ * Pre-pintado de las réplicas planas (con opacidad 0,001 y a escala 1, su resolución final), en el
+ * tramo tranquilo de las stories y escalonado (líneas de velocidad, cara, mesa): así su rasterizado no
+ * coincide con el zoom. Se ven desde PLANO_A. La mesa queda después con opacidad 0 (la GPU no la
+ * compone, pero conserva sus teselas) hasta MESA_VUELVE.
  */
-const PRE_MESA: [number, number] = [T0 - 0.2, T0 + 0.05]
-const PRE_CARA: [number, number] = [T0 + 0.1, T0 + 0.35]
+const PRE_CARA: [number, number] = [A0 + 3.8, A0 + 4.05]
+const PRE_MESA: [number, number] = [A0 + 4.3, A0 + 4.55]
+const MESA_VUELVE = PLANO_A - 0.4
 // Cortinilla a pantalla completa con el «splash» de la app (une la mesa con el mar).
 // Con movimiento: entra sobre el final del zoom y su fondo se funde al salir al mar, mientras la cara
 // plana del móvil encoge hasta CAMBIO_B. Con movimiento reducido: solo un fundido de ida y vuelta.
@@ -562,7 +574,21 @@ const fBarraO = rampa(BARRA - 0.15, BARRA - 0.1, lineal)
  */
 const PRE = 1.8
 const PRE_POSE = 0.6
-/** El mar solo se pinta cuando no lo tapa un interior opaco (vuelve 1,5 s antes de que se vaya el salón). */
+/**
+ * El mar se ve desde P0 − 0,5 y no se pinta mientras lo tapa un interior opaco (vuelve 1,5 s antes de
+ * que se vaya el salón). Su rasterizado (~150 ms de GPU) se hace en el arranque, en MAR_PRE, con
+ * opacidad 0,001; luego queda con opacidad 0 (conserva sus teselas sin que la GPU lo componga).
+ */
+const MAR_PRE: [number, number] = [0.05, 0.35]
+/**
+ * Pre-rasterizado de arranque de los interiores (mismo truco que el mar): en el segundo 0, antes de
+ * que pase nada en pantalla, se pintan un instante con opacidad 0,001 y la cámara en su pose final;
+ * después quedan montados con opacidad 0 y conservan sus teselas hasta su propio pre-pintado.
+ */
+const SALON_INI: [number, number] = [0.35, 0.65]
+const BARRA_INI: [number, number] = [0.65, 0.95]
+const dentro = (v: number, [a, b]: [number, number]) => v >= a && v < b
+const marPre = (v: number) => v >= MAR_PRE[0] && v < MAR_PRE[1]
 const marVisible = (v: number, reduce: boolean) =>
   v >= (reduce ? T0 + 1.1 : P0 - 0.5) && !(v > SALON + 0.1 && v < V0 - 1.5) && v < BARRA + 0.1
 
@@ -613,7 +639,7 @@ const fEntregadoO = rampa(ENTREGADO, ENTREGADO + 0.12)
 // `fijo`: rótulo de un interior, cuyo encuadre no depende del lado del móvil (se respeta con movimiento reducido)
 const ROTULOS = [
   { a: P0 + 1.6, b: P0 + 4.4, lado: 'izq', fijo: false, titulo: 'Pide antes de embarcar', sub: 'Café y bocadillo, pagados desde el móvil' },
-  { a: SALON + 0.8, b: V0 - 0.3, lado: 'der', fijo: true, titulo: 'A bordo, sin levantarte', sub: 'Sigue en tu asiento mientras lo preparan' },
+  { a: SALON + 0.8, b: V0 - 0.3, lado: 'der', fijo: true, titulo: 'A bordo, sin levantarte', sub: 'Sigue en tu mesa mientras lo preparan' },
   { a: V0 + 0.7, b: V0 + 4.4, lado: 'izq', fijo: false, titulo: 'Te avisa cuando está listo', sub: 'Una notificación y a la barra' },
   { a: R0 + 0.8, b: C0 - 0.1, lado: 'der', fijo: true, titulo: 'Recoge sin colas', sub: 'Enseñas el QR y te lo llevas' },
 ] as const
@@ -641,9 +667,8 @@ const fRRY = poseR('ry')
 const fRRZ = poseR('rz')
 const fRSC = poseR('sc')
 const fMovilRO = (v: number) => rampa(BARRA + 0.9, BARRA + 1.2)(v) * (1 - rampa(C0 + 1.0, C0 + 1.6)(v))
-/** La bandeja avanza por la encimera (z del mundo de la cafetería). */
-const BANDEJA_Z = [-300, -120] as const
-const fBandejaZ = tramos([[BANDEJA, BANDEJA_Z[0]], [BANDEJA + 1.1, BANDEJA_Z[1]]], cubicBezier(0.3, 0, 0.15, 1))
+/** La bandeja avanza por la encimera hacia la cámara (0 → 1). */
+const fBandeja = rampa(BANDEJA, BANDEJA + 1.1, cubicBezier(0.3, 0, 0.15, 1))
 
 /* ═════════════════════════ Sonido: efectos sincronizados ═════════════════════════ */
 
@@ -945,11 +970,31 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
     }
   }, [activo, terminado, alternarPausa])
 
+  // Las escenas se montan (ocultas, `visibility: hidden`) desde el principio, cuando aún no se ve nada
+  // que mover: montar un árbol grande a mitad del vídeo costaba un fotograma largo justo al cambiar de
+  // escena. Cada una se desmonta en cuanto ya no vuelve a verse.
   const enMesa = escena <= 3 // entrada, scroll, anuncio, toque
-  const enMar = escena >= 2 && escena <= 7 // se monta oculto desde «anuncio» para que esté listo al cruzar
-  const enSalon = escena >= 4 && escena <= 6 // pide (oculto) → abordo → aviso (sale)
-  const enBarra = escena >= 6 // aviso (oculto) → recoge → cierre (de fondo)
-  const enCierre = escena >= 7 // se monta en «recoge» para pre-pintarlo antes de verse
+  const enMar = escena <= 7 // hasta «recoge» (se pinta solo cuando toca: ver marVisible)
+  const enSalon = escena <= 6 // pre-pintado en «abordo»; sale en «aviso»
+  const enBarra = true // recoge y, de fondo, el cierre
+  const enCierre = true // pre-pintado en «recoge»
+
+  // Elementos estables: al cambiar de escena (o de cualquier otro estado) React no vuelve a renderizar
+  // los árboles de las escenas (antes, ~50 ms de JS justo en cada cambio de escena). Se animan solos a
+  // través del reloj (MotionValues) y de los contextos.
+  const piezas = useMemo(
+    () => ({
+      mar: <Mar />,
+      salon: <Salon />,
+      barra: <Barra />,
+      mesa: <Mesa />,
+      cortinilla: <Cortinilla />,
+      velo: <VeloBlanco />,
+      rotulos: <Rotulos />,
+      cierre: <Cierre />,
+    }),
+    [],
+  )
 
   const cortar = {
     onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation(),
@@ -970,7 +1015,7 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
             <p className="am-sr">
               Miércoles, 7:10: la mañana antes de viajar. Un móvil cae sobre una mesa y alguien hace scroll hasta un anuncio de FredOnBoard. Toca «Pide ya»: pide
               café y bocadillo antes de embarcar en el Bajamar Express y lo paga. El barco zarpa; en el salón, una
-              pasajera sigue sentada en su butaca mientras su pedido está en preparación. El móvil le avisa cuando
+              pasajera sigue sentada a su mesa mientras su pedido está en preparación. El móvil le avisa cuando
               está listo y en la cafetería, sin colas, enseña el QR, el lector lo valida («Entregado») y la bandeja con
               el café y el bocadillo se desliza hacia ella. Pide sin levantarte. Recoge sin colas.
             </p>
@@ -980,14 +1025,14 @@ export default function AnuncioMovil({ activo }: { activo: boolean }) {
               style={{ transform: `translate(-50%, -50%) scale(${k})`, visibility: k ? 'visible' : 'hidden' }}
             >
               <div key={`${ciclo}-${activo ? 1 : 0}`} className="am-capa">
-                {enMar && <Mar />}
-                {enSalon && <Salon />}
-                {enBarra && <Barra />}
-                {enMesa && <Mesa />}
-                <Cortinilla />
-                {escena >= 5 && escena <= 7 && <VeloBlanco />}
-                {escena >= 4 && escena <= 7 && <Rotulos />}
-                {enCierre && <Cierre />}
+                {enMar && piezas.mar}
+                {enSalon && piezas.salon}
+                {enBarra && piezas.barra}
+                {enMesa && piezas.mesa}
+                {piezas.cortinilla}
+                {escena >= 5 && escena <= 7 && piezas.velo}
+                {escena >= 4 && escena <= 7 && piezas.rotulos}
+                {enCierre && piezas.cierre}
               </div>
             </div>
 
@@ -1187,7 +1232,7 @@ function Movil3D({
         const luz = 1 - Math.abs(u - 0.55) * 1.6
         const L = 30 + luz * 36
         const fondo = `linear-gradient(135deg, hsl(220 12% ${L + 10}%) 0%, hsl(222 16% ${L - 12}%) 28%, hsl(220 12% ${L + 16}%) 50%, hsl(222 18% ${L - 16}%) 74%, hsl(220 12% ${L + 6}%) 100%)`
-        return { z, fondo, botones: i >= 3 && i <= CAPAS - 4 }
+        return { z, fondo, botones: i >= Math.round(CAPAS / 4) && i <= CAPAS - 1 - Math.round(CAPAS / 4) }
       }),
     [],
   )
@@ -1269,10 +1314,10 @@ function Mesa() {
   // mesa (aquí) y la cara del móvil con el splash (en la cortinilla, por encima). La réplica de la mesa
   // se pinta a resolución Z_MESA y se pre-pinta con opacidad 0,001 (a escala 1 durante PRE_MESA).
   const camara3d = useT((v) => (!reduce && v >= PLANO_A ? 'hidden' : 'inherit'))
-  const planoVis = useT((v) => (v >= PRE_MESA[0] ? 'inherit' : 'hidden'))
-  const planoO = useT((v) => (v >= PLANO_A ? 1 : 0.001))
+  const planoVis = useT((v) => (v >= PRE_MESA[0] && v < MESA_FIN + 0.05 ? 'inherit' : 'hidden'))
+  const planoO = useT((v) => (v >= PLANO_A ? 1 - rampa(PLANO_A, MESA_FIN, easeIn)(v) : v < PRE_MESA[1] || v >= MESA_VUELVE ? 0.001 : 0))
   const zoomMesa = useT((v) =>
-    transformHD(v < PRE_MESA[1] ? Z_MESA : Math.min(Z_MESA, escalaMesaPlano(escalaMesa(fCamZ(v)))), Z_MESA),
+    transformHD(v < PRE_MESA[1] ? Z_MESA : Math.min(Z_MESA, escalaMesa(fCamZ(v))), Z_MESA),
   )
 
   // Sombra proyectada: se aleja, crece y se aclara con la altura
@@ -1297,6 +1342,9 @@ function Mesa() {
   )
   const dedoO = useT((v) => (reduce ? 0 : fDedoO(v)))
   const luz = useT((v) => (reduce ? 1 : fLuzMesa(v)))
+  // Al final del picado el móvil queda casi de frente y su canto apenas asoma: se apaga (6 planos del
+  // tamaño del móvil menos que componer mientras la cámara se acerca)
+  const cantosMesa = useT((v) => (!reduce && v >= T0 + 1.1 ? 'hidden' : 'inherit'))
   const intro = useT(fPenumbra)
 
   return (
@@ -1310,6 +1358,7 @@ function Mesa() {
             <Movil3D
               pose={pose}
               reflejo={reflejo}
+              cantos={cantosMesa}
               encima={
                 <motion.div
                   className="m3-mano"
@@ -1398,19 +1447,18 @@ function Despertador() {
 }
 
 /**
- * Cara frontal plana del móvil (bisel, pantalla, isla y cristal), sin canto: la réplica 2D que se
+ * Cara frontal plana del móvil (bisel, pantalla e isla), sin canto: la réplica 2D que se
  * escala en los zooms. Ocupa el mismo rectángulo que el móvil 3D centrado en el lienzo.
  */
-function MovilPlano({ reflejo = 0, children }: { reflejo?: number; children: ReactNode }) {
+function MovilPlano({ children }: { children: ReactNode }) {
+  // Sin cristal ni reflejo: así casi todas las teselas de la cara ampliada son de un color liso (la GPU
+  // no las rasteriza) y solo cuestan las del texto y las del borde
   return (
     <div className="m3-movil-plano">
       <div className="m3-pantalla">
         <div className="m3-scr">{children}</div>
       </div>
       <i className="m3-isla" />
-      <div className="m3-cristal">
-        <i className="m3-reflejo" style={{ transform: `translateX(${reflejo}px)` }} />
-      </div>
     </div>
   )
 }
@@ -1491,9 +1539,6 @@ function Billete() {
         </span>
         <span>
           <small>Salida</small>08:00
-        </span>
-        <span>
-          <small>Asiento</small>14C
         </span>
       </div>
     </div>
@@ -1954,7 +1999,7 @@ function AnuncioFeed() {
       </div>
       <div className="fd-ad-pie" style={{ height: AD_PIE }}>
         <span>
-          <b>Pide desde tu asiento</b>
+          <b>Pide sin levantarte</b>
           <small>Fred. Olsen Express · Bajamar Express</small>
         </span>
         <motion.span className="fd-ad-cta" style={{ scale: ctaS, opacity: ctaO }}>
@@ -1984,21 +2029,25 @@ function Cortinilla() {
   // opacidad 0,001: a escala 1 durante PRE_CARA y luego siguiendo ya el zoom, aún invisible).
   const caraO = useT((v) => (reduce || v >= PLANO_A ? 1 : 0.001))
   const movil = useT((v) => {
-    if (reduce || v < PRE_CARA[1]) return transformHD(Z_CARA, Z_CARA)
+    if (reduce) return transformHD(Z_CARA, Z_CARA)
+    if (v < PRE_CARA[1]) return transformHD(Z_CARA, Z_CARA)
     // Mientras dura el zoom, la cara sigue a la cámara de la mesa (termina justo en Z_CARA, escala 1)
     if (v < P0) return transformHD(Math.min(Z_CARA, escalaMesa(fCamZ(v) + Z_PANTALLA)), Z_CARA)
     // Al salir al mar encoge con la pose del móvil flotante (traslación y escala) hasta CAMBIO_B
     return transformHD(fBSC(v) * F_MAR, Z_CARA, fBX(v) * F_MAR, fBY(v) * F_MAR)
   })
-  const veloO = useT(fVeloO)
-  const veloVis = useT((v) => (fVeloO(v) > 0 ? 'inherit' : 'hidden'))
-  const veloS = useT((v) => fVeloS(v) / VELO_FIN)
+  // Las líneas se pre-pintan a escala 1 (su tamaño final) con opacidad 0,001 en PRE_VELO; luego quedan
+  // con opacidad 0 hasta que entran, ya rasterizadas, y solo encogen/crecen hasta 1
+  const preVelo = (v: number) => v >= PRE_VELO[0] && v < PRE_VELO[1]
+  const veloO = useT((v) => (preVelo(v) ? 0.001 : fVeloO(v)))
+  const veloVis = useT((v) => (v >= PRE_VELO[0] && v < T0 + 2.65 ? 'inherit' : 'hidden'))
+  const veloS = useT((v) => (v < PRE_VELO[1] ? 1 : fVeloS(v) / VELO_FIN))
   return (
     <motion.div className="am-capa m3-cortina" style={{ opacity: o, visibility: vis, zIndex: 3 }}>
       <motion.div className="am-capa m3-cortina-fondo" style={{ opacity: fondo }} />
       <motion.div className="am-capa" style={{ opacity: caraO }}>
         <CapaHD z={Z_CARA} transform={movil}>
-          <MovilPlano reflejo={-250}>
+          <MovilPlano>
             <Splash />
           </MovilPlano>
         </CapaHD>
@@ -2022,7 +2071,8 @@ function Cortinilla() {
 
 function Mar() {
   const reduce = useContext(Reducido)
-  const visible = useT((v) => (marVisible(v, reduce) ? 'inherit' : 'hidden'))
+  const visible = useT((v) => (marVisible(v, reduce) || (!reduce && v >= MAR_PRE[0] && v < P0) ? 'inherit' : 'hidden'))
+  const opacidad = useT((v) => (marVisible(v, reduce) ? 1 : marPre(v) ? 0.001 : 0))
   // Al entrar en el barco no hay zoom: las capas (ya compuestas) se desplazan en parallax con el
   // paneo (fPaneo) mientras entra el velo blanco. Con movimiento reducido, solo el velo (fundido).
   // Las olas se repiten cada 1920 px: el paneo entra en el módulo y no deja huecos.
@@ -2042,7 +2092,7 @@ function Mar() {
   const olasY2 = useT((v) => (reduce ? 0 : Math.sin(v * 0.9 + 1) * 10))
 
   return (
-    <motion.div className="am-capa m3-mar" style={{ visibility: visible, zIndex: 1 }}>
+    <motion.div className="am-capa m3-mar" style={{ visibility: visible, opacity: opacidad, zIndex: 1 }}>
       <Cielo />
       <motion.div className="m3-capa-ancha" style={{ x: xMontes }}>
         <Montes />
@@ -2262,7 +2312,7 @@ function PantallaViaje() {
         <CafeIcono size={58} />
         <div>
           <b>En preparación</b>
-          <span>Sigue en tu asiento: te avisamos</span>
+          <span>Sigue a lo tuyo: te avisamos</span>
         </div>
       </div>
       <div className="ap-progreso">
@@ -2288,8 +2338,8 @@ function PantallaViaje() {
           </span>
         </div>
       </div>
-      <div className="ap-asiento">
-        Asiento <b>14C</b> · Cubierta 2
+      <div className="ap-buque">
+        Buque <b>Bajamar Express</b>
       </div>
     </>
   )
@@ -2569,71 +2619,29 @@ function Ferry() {
   )
 }
 
-/* ═════════════════════════ Interiores: utilidades 3D ═════════════════════════ */
-
-/** Plano de un mundo 3D: centrado en el ancla y colocado con `tf` (translate/rotate). */
-function Plano({ w, h, tf, className, style, children }: { w: number; h: number; tf: string; className?: string; style?: CSSProperties; children?: ReactNode }) {
-  return (
-    <div className={`p3${className ? ` ${className}` : ''}`} style={{ ...style, width: w, height: h, left: -w / 2, top: -h / 2, transform: tf }}>
-      {children}
-    </div>
-  )
-}
-
-/** Rectángulo redondeado como subtrayecto SVG (para recortar ventanas con evenodd). */
-function rrect(x: number, y: number, w: number, h: number, r: number) {
-  return `M${x + r} ${y} H${x + w - r} A${r} ${r} 0 0 1 ${x + w} ${y + r} V${y + h - r} A${r} ${r} 0 0 1 ${x + w - r} ${y + h} H${x + r} A${r} ${r} 0 0 1 ${x} ${y + h - r} V${y + r} A${r} ${r} 0 0 1 ${x + r} ${y} Z`
-}
-
 /* ═════════════════════════ Interior 1: salón del Bajamar Express ═════════════════════════ */
 
-// Mundo del salón en px (≈ 280 px por metro). El ojo de la cámara está en y = 0 y mira hacia -z:
-// las butacas miran a cámara, con el pasillo central delante.
-const SL = { mitad: 760, suelo: 430, techo: -360, cerca: 420, fondo: -2860 }
-const SL_LARGO = SL.cerca - SL.fondo // 3280
-const SL_CZ = (SL.cerca + SL.fondo) / 2 // -1220
-const SL_ALTO = SL.suelo - SL.techo // 790
-const SL_CY = (SL.suelo + SL.techo) / 2 // 35
-/** z del respaldo de cada fila de butacas. */
-const SL_FILAS = Array.from({ length: 8 }, (_, i) => -160 - i * 290)
-/** x del centro de cada butaca: tres a cada lado del pasillo. */
-const SL_ASIENTOS = [-650, -500, -350, 350, 500, 650]
-/** Butaca: respaldo (en z), cojín (de z a z + 150) y faldón (en z + 150); y del suelo hacia arriba. */
-const BUTACA = { ancho: 136, faldon: 128, respaldoY: [110, 300], cojinY: 300, cojinFondo: 150, faldonY: [300, 430] } as const
-/** Ancho de los planos que agrupan una fila entera (de la butaca de la izquierda a la de la derecha). */
-const SL_FILA_ANCHO = (SL_ASIENTOS[SL_ASIENTOS.length - 1] + BUTACA.ancho / 2) * 2 // 1436
-/** Filas en 3D (las más cercanas); las demás se dibujan en un único SVG plano. */
-const SL_FILAS_3D = 2
-/**
- * z del plano del SVG de las filas del fondo: justo detrás del respaldo de la última fila 3D (−450) y
- * delante del faldón de la primera fila del SVG (−590).
- */
-const SL_FONDO_Z = -560
-/** Pasajeros sentados en las filas del fondo: [x, índice de fila]. */
-const SL_PASAJEROS_FONDO: [number, number][] = [
-  [500, 3],
-  [-500, 5],
-  [650, 6],
-]
-/** z del centro de cada ventana (una por fila, a ambos lados). */
-const SL_VENTANAS = Array.from({ length: 11 }, (_, i) => 250 - i * 290)
-const VENT = { ancho: 200, arriba: -190, abajo: 150, radio: 60 }
-/** La pasajera: butaca de pasillo de la primera fila, a la izquierda (las de detrás asoman la cabeza). */
-const PASAJERA = { x: -350, z: SL_FILAS[0] + 70 }
-/** Paisaje que se ve por las ventanas: un plano a cada lado, más allá del casco. */
-const SL_EXT = { x: 1000, cerca: 560, fondo: -4200, alto: 1400 }
-const SL_EXT_LARGO = SL_EXT.cerca - SL_EXT.fondo
-const SL_EXT_CZ = (SL_EXT.cerca + SL_EXT.fondo) / 2
-/** Periodo del dibujo del mar en movimiento (px del plano exterior). */
+// Ilustración 2D plana (sin 3D): un único SVG pintado a su tamaño final, algo mayor que el lienzo
+// para que la «cámara» (un solo transform: traslación, escala ≤ 1 y un giro de pocos grados por el
+// balanceo) nunca deje ver los bordes. En el barco no hay asiento asignado: el salón tiene mesas con
+// bancos y sofás corridos junto a las ventanas, y una tarjeta QR de sobremesa en las mesas.
+// Por las ventanas (huecos del SVG) se ve una franja de mar que solo se desplaza con `transform`.
+const SL_W = 2240
+const SL_H = 1290
+/** Ventanas: x de cada una y su caja común. */
+const SL_VENTANAS = [150, 490, 830, 1170, 1510, 1850]
+const VENT = { ancho: 240, arriba: 250, abajo: 510, radio: 46 }
+/** Franja de mar tras las ventanas (px de la capa del salón). */
+const SL_MAR = { x: 140, y: 240, ancho: 1960, alto: 280 }
+/** Periodo del dibujo de los destellos del mar (px). */
 const PERIODO_MAR = 1000
+/** Tarjeta «En preparación»: sobre la cabeza de la pasajera (px de la capa del salón). */
+const SL_TARJETA = { x: 600, y: 430, ancho: 420, alto: 190 }
 
 const fDollySalon = rampa(SALON - 0.45, V0 + 0.25, cubicBezier(0.3, 0.1, 0.4, 1))
-/** Cámara del salón: perspectiva y travelling (x, z) y giro en Y en función del avance u ∈ [0, 1]. */
-const SL_PERSP = 1100 // .sl-camara
-const salonCam = (u: number) => ({ x: -30 + 40 * u, z: 60 + 240 * u, ry: -1.2 + 2 * u })
-/** Cámara nominal (mitad del travelling) con la que se proyectan las filas del fondo en su SVG. */
-const SL_CAM_NOM = salonCam(0.5)
-const fTarjetaS = tramos([[TARJETA, 0.7], [TARJETA + 0.25, 1.05], [TARJETA + 0.45, 1]], [easeOut, easeInOut])
+/** Cámara del salón en función del avance u ∈ [0, 1]: se acerca despacio a la pasajera (escala ≤ 1). */
+const salonCam = (u: number) => ({ s: 0.92 + 0.08 * u, x: -14 * (1 - u), y: 6 * (1 - u) })
+const fTarjetaS = tramos([[TARJETA, 0.7], [TARJETA + 0.35, 1]], cubicBezier(0.2, 0.9, 0.3, 1))
 const fTarjetaO = rampa(TARJETA, TARJETA + 0.3, easeOut)
 
 /** Momento desde el que el salón está montado y pintado (con opacidad 0,001) antes de verse. */
@@ -2642,110 +2650,29 @@ const SALON_PRE = SALON - PRE
 function Salon() {
   const reduce = useContext(Reducido)
   // Pre-pintado: desde SALON_PRE con opacidad 0,001 (pinta y rasteriza); se ve desde SALON − 0,15
-  const o = useT((v) => Math.max(fSalonO(v), v >= SALON_PRE && v < SALON ? 0.001 : 0))
-  const vis = useT((v) => (v >= SALON_PRE && v < V0 + 0.25 ? 'inherit' : 'hidden'))
-  // Cámara: avanza despacio por el pasillo hacia la pasajera, con el balanceo del barco. Durante el
-  // primer tramo del pre-pintado va a su pose final (la más cercana): así se rasteriza a la máxima
-  // resolución y el travelling solo reduce.
-  const mundo = useT((v) => {
-    if (reduce) return 'translate3d(0px, 0px, 200px)'
+  const o = useT((v) => Math.max(fSalonO(v), (v >= SALON_PRE && v < SALON) || (!reduce && dentro(v, SALON_INI)) ? 0.001 : 0))
+  const vis = useT((v) => ((v >= SALON_PRE || (!reduce && v >= SALON_INI[0])) && v < V0 + 0.25 ? 'inherit' : 'hidden'))
+  // Cámara: un solo transform 2D. Durante el primer tramo del pre-pintado va a su pose final (escala 1),
+  // así la capa se rasteriza a su resolución máxima y el acercamiento solo reduce.
+  const cam = useT((v) => {
+    if (reduce) return 'none'
     const c = salonCam(v < SALON_PRE + PRE_POSE ? 1 : fDollySalon(v))
-    return `rotateZ(${ola(v) * 0.9}deg) translate3d(${c.x}px, ${ola(v, 0.9) * 7}px, ${c.z}px) rotateY(${c.ry}deg)`
+    return `translate(${c.x}px, ${c.y + ola(v, 0.9) * 5}px) rotate(${ola(v) * 0.8}deg) scale(${c.s})`
   })
-  // El mar pasa por las ventanas hacia popa (lejos de la cámara); el horizonte sube y baja con el
-  // balanceo. Por lado, un degradado CSS estático (cielo y mar) y una franja de destellos también en CSS
-  // (sin SVG): solo cambia su transform.
-  const marIzq = useT((v) => (reduce ? 0 : mod(desplazamientoMar(v) * 4.2, PERIODO_MAR) - PERIODO_MAR))
-  const marDer = useT((v) => (reduce ? 0 : -mod(desplazamientoMar(v) * 4.2, PERIODO_MAR)))
-  const horizonte = useT((v) => (reduce ? 0 : ola(v, 0.4) * 22))
+  // El mar pasa por las ventanas hacia popa
+  const mar = useT((v) => (reduce ? 0 : -mod(desplazamientoMar(v) * 1.6, PERIODO_MAR)))
 
   return (
     <motion.div className="am-capa sl" style={{ opacity: o, visibility: vis, zIndex: 2 }}>
-      <div className="m3-camara sl-camara">
-        <motion.div className="m3-mundo" style={{ transform: mundo }}>
-          <div className="m3-ancla">
-            {/* Paisaje exterior (detrás de las paredes) */}
-            {(['izq', 'der'] as const).map((lado) => (
-              <Plano
-                key={lado}
-                w={SL_EXT_LARGO}
-                h={SL_EXT.alto}
-                className={`sl-exterior ${lado}`}
-                tf={`translate3d(${lado === 'izq' ? -SL_EXT.x : SL_EXT.x}px, 0px, ${SL_EXT_CZ}px) rotateY(${lado === 'izq' ? 90 : -90}deg)`}
-              >
-                <motion.div className="sl-exterior-mar" style={{ y: horizonte }}>
-                  <motion.div className="sl-olas" style={{ x: lado === 'izq' ? marIzq : marDer, width: SL_EXT_LARGO + PERIODO_MAR }} />
-                </motion.div>
-              </Plano>
-            ))}
-
-            {/* Caja del salón */}
-            <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-techo" tf={`translate3d(0px, ${SL.techo}px, ${SL_CZ}px) rotateX(-90deg)`} />
-            <Plano w={SL.mitad * 2} h={SL_LARGO} className="sl-suelo" tf={`translate3d(0px, ${SL.suelo}px, ${SL_CZ}px) rotateX(90deg)`}>
-              <SueloSalon />
-              {/* Manchas de sol (estáticas: ya no parpadean con el balanceo) */}
-              <div className="am-llena sl-sol">
-                <SolSuelo />
-              </div>
-            </Plano>
-            <Plano w={SL_LARGO} h={SL_ALTO} tf={`translate3d(${-SL.mitad}px, ${SL_CY}px, ${SL_CZ}px) rotateY(90deg)`}>
-              <ParedSalon lado="izq" />
-            </Plano>
-            <Plano w={SL_LARGO} h={SL_ALTO} tf={`translate3d(${SL.mitad}px, ${SL_CY}px, ${SL_CZ}px) rotateY(-90deg)`}>
-              <ParedSalon lado="der" />
-            </Plano>
-            <Plano w={SL.mitad * 2} h={SL_ALTO} className="sl-fondo" tf={`translate3d(0px, ${SL_CY}px, ${SL.fondo}px)`}>
-              <div className="sl-puerta">
-                <i />
-              </div>
-              <div className="sl-letrero">
-                <CafeIcono size={34} /> Cafetería · Recogida <b>FredOnBoard</b>
-              </div>
-            </Plano>
-            {/* Bruma de profundidad: aclara lo más lejano */}
-            <Plano w={SL.mitad * 2} h={SL_ALTO} className="sl-bruma" tf={`translate3d(0px, ${SL_CY}px, -1900px)`} />
-
-            {/* Filas del fondo: un único plano con la perspectiva ya dibujada */}
-            <Plano w={SL.mitad * 2} h={SL_ALTO} tf={`translate3d(0px, ${SL_CY}px, ${SL_FONDO_Z}px)`}>
-              <ButacasFondo />
-            </Plano>
-
-            {/* Filas cercanas en 3D: cada fila son 3 planos (respaldos, cojines y faldones de las 6 butacas) */}
-            {SL_FILAS.slice(0, SL_FILAS_3D).map((z) => (
-              <Fragment key={z}>
-                <Plano w={SL_FILA_ANCHO} h={BUTACA.respaldoY[1] - BUTACA.respaldoY[0]} className="sl-fila" tf={`translate3d(0px, ${(BUTACA.respaldoY[0] + BUTACA.respaldoY[1]) / 2}px, ${z}px)`}>
-                  {SL_ASIENTOS.map((x) => (
-                    <i key={x} className="sl-respaldo" style={{ left: x - BUTACA.ancho / 2 + SL_FILA_ANCHO / 2, width: BUTACA.ancho }}>
-                      <b className="sl-funda" />
-                    </i>
-                  ))}
-                </Plano>
-                <Plano w={SL_FILA_ANCHO} h={BUTACA.cojinFondo} className="sl-fila" tf={`translate3d(0px, ${BUTACA.cojinY}px, ${z + BUTACA.cojinFondo / 2}px) rotateX(90deg)`}>
-                  {SL_ASIENTOS.map((x) => (
-                    <i key={x} className="sl-cojin" style={{ left: x - BUTACA.ancho / 2 + SL_FILA_ANCHO / 2, width: BUTACA.ancho }} />
-                  ))}
-                </Plano>
-                <Plano w={SL_FILA_ANCHO} h={BUTACA.faldonY[1] - BUTACA.faldonY[0]} className="sl-fila" tf={`translate3d(0px, ${(BUTACA.faldonY[0] + BUTACA.faldonY[1]) / 2}px, ${z + BUTACA.cojinFondo}px)`}>
-                  {SL_ASIENTOS.map((x) => (
-                    <i key={x} className="sl-faldon" style={{ left: x - BUTACA.faldon / 2 + SL_FILA_ANCHO / 2, width: BUTACA.faldon }} />
-                  ))}
-                </Plano>
-              </Fragment>
-            ))}
-
-            {/* La pasajera: silueta sencilla, sin cara ni manos */}
-            <Plano w={160} h={240} tf={`translate3d(${PASAJERA.x}px, 180px, ${PASAJERA.z}px)`}>
-              <Pasajero movil />
-            </Plano>
-
-            {/* Tarjeta del pedido flotando sobre la pasajera */}
-            <Plano w={420} h={190} tf={`translate3d(${PASAJERA.x}px, -190px, ${PASAJERA.z + 10}px)`}>
-              <TarjetaPedido />
-            </Plano>
-          </div>
-        </motion.div>
-      </div>
-      <div className="am-capa sl-luz" />
+      <motion.div className="sl-cam" style={{ transform: cam, width: SL_W, height: SL_H, left: (1920 - SL_W) / 2, top: (1080 - SL_H) / 2 }}>
+        <div className="sl-mar" style={{ left: SL_MAR.x, top: SL_MAR.y, width: SL_MAR.ancho, height: SL_MAR.alto }}>
+          <motion.i className="sl-olas" style={{ x: mar, width: SL_MAR.ancho + PERIODO_MAR }} />
+        </div>
+        <SalonDibujo />
+        <div className="sl-tarjeta-pos" style={{ left: SL_TARJETA.x, top: SL_TARJETA.y, width: SL_TARJETA.ancho, height: SL_TARJETA.alto }}>
+          <TarjetaPedido />
+        </div>
+      </motion.div>
     </motion.div>
   )
 }
@@ -2766,7 +2693,7 @@ function TarjetaPedido() {
         <div>
           <small>Pedido B-27</small>
           <b>En preparación</b>
-          <span>Sigue en tu asiento: te avisamos</span>
+          <span>Sigue a lo tuyo: te avisamos</span>
         </div>
       </div>
       <div className="ap-progreso">
@@ -2777,229 +2704,222 @@ function TarjetaPedido() {
   )
 }
 
-/** Silueta de pasajera sentada (cabeza, moño y torso). Con `movil`, el brillo de la pantalla en el regazo. */
-function Pasajero({ movil = false }: { movil?: boolean }) {
-  const uid = useId().replace(/:/g, '')
-  return (
-    <svg viewBox="0 0 160 240" width="160" height="240" className="sl-pasajero">
-      <defs>
-        <linearGradient id={`${uid}c`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#1a3a73" />
-          <stop offset="1" stopColor="#0b2150" />
-        </linearGradient>
-        <radialGradient id={`${uid}g`} cx="80" cy="176" r="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#bcd6ff" stopOpacity=".55" />
-          <stop offset="1" stopColor="#bcd6ff" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <SiluetaPasajero relleno={`url(#${uid}c)`} />
-      {movil && (
-        <>
-          <ellipse cx="80" cy="176" rx="62" ry="54" fill={`url(#${uid}g)`} />
-          <rect x="66" y="168" width="28" height="46" rx="6" fill="#dbe8ff" transform="rotate(-8 80 191)" />
-          <rect x="70" y="174" width="20" height="8" rx="2" fill={AMARILLO} transform="rotate(-8 80 191)" />
-        </>
-      )}
-    </svg>
-  )
+/** Rectángulo redondeado como subtrayecto SVG (para recortar ventanas con evenodd). */
+function rrect(x: number, y: number, w: number, h: number, r: number) {
+  return `M${x + r} ${y} H${x + w - r} A${r} ${r} 0 0 1 ${x + w} ${y + r} V${y + h - r} A${r} ${r} 0 0 1 ${x + w - r} ${y + h} H${x + r} A${r} ${r} 0 0 1 ${x} ${y + h - r} V${y + r} A${r} ${r} 0 0 1 ${x + r} ${y} Z`
 }
 
-/** Silueta (cabeza, moño y torso) en coordenadas de 160×240, con el contorno iluminado por la ventana. */
-function SiluetaPasajero({ relleno }: { relleno: string }) {
+/** Silueta de pasajero sentado (cabeza, moño opcional y torso) en coordenadas de 160×240. */
+function Silueta({ c, mono = false, luz = true }: { c: string; mono?: boolean; luz?: boolean }) {
   return (
     <>
-      <circle cx="98" cy="10" r="12" fill={relleno} />
-      <ellipse cx="80" cy="38" rx="27" ry="33" fill={relleno} />
-      <rect x="70" y="64" width="20" height="26" fill={relleno} />
-      <path d="M14 240 C14 160 20 118 44 102 C56 94 68 90 80 90 C92 90 104 94 116 102 C140 118 146 160 146 240 Z" fill={relleno} />
-      <path d="M54 34 C54 16 64 6 80 5 M44 102 C26 114 19 150 16 200" fill="none" stroke="#ffd98a" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" />
+      {mono && <circle cx="98" cy="10" r="12" fill={c} />}
+      <ellipse cx="80" cy="38" rx="27" ry="33" fill={c} />
+      <rect x="70" y="64" width="20" height="26" fill={c} />
+      <path d="M14 240 C14 160 20 118 44 102 C56 94 68 90 80 90 C92 90 104 94 116 102 C140 118 146 160 146 240 Z" fill={c} />
+      {luz && <path d="M54 34 C54 16 64 6 80 5 M44 102 C26 114 19 150 16 200" fill="none" stroke="#ffd98a" strokeOpacity=".6" strokeWidth="3" strokeLinecap="round" />}
     </>
   )
 }
 
-/** Rectángulo con radios distintos arriba y abajo (en sentido horario). */
-function rrect2(x: number, y: number, w: number, h: number, ra: number, rb: number) {
-  return `M${x + ra} ${y} H${x + w - ra} Q${x + w} ${y} ${x + w} ${y + ra} V${y + h - rb} Q${x + w} ${y + h} ${x + w - rb} ${y + h} H${x + rb} Q${x} ${y + h} ${x} ${y + h - rb} V${y + ra} Q${x} ${y} ${x + ra} ${y} Z`
+/** Banco o sofá corrido visto de frente (sin plazas numeradas): respaldo, cojín y faldón. */
+function BancoCorrido({ x, w, y, alto, k = 1 }: { x: number; w: number; y: number; alto: number; k?: number }) {
+  const cojin = 46 * k
+  const n = Math.max(1, Math.round(w / (230 * k)))
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={alto} rx={22 * k} fill="#1f4f9a" />
+      <rect x={x + 10 * k} y={y + 8 * k} width={w - 20 * k} height={10 * k} rx={5 * k} fill="#3a74c9" />
+      {/* costuras de los cojines del respaldo */}
+      {Array.from({ length: n - 1 }, (_, i) => (
+        <rect key={i} x={x + ((i + 1) * w) / n - 2 * k} y={y + 24 * k} width={4 * k} height={alto - 34 * k} rx={2 * k} fill="#173f80" />
+      ))}
+      <rect x={x - 8 * k} y={y + alto} width={w + 16 * k} height={cojin} rx={14 * k} fill="#163d7c" />
+      <rect x={x - 8 * k} y={y + alto} width={w + 16 * k} height={8 * k} rx={4 * k} fill="#2b62b6" />
+      <rect x={x} y={y + alto + cojin} width={w} height={30 * k} fill="#0b2150" />
+    </g>
+  )
 }
-const f1 = (n: number) => Math.round(n * 10) / 10
+
+/** Mesa vista de frente: tablero claro con canto, pie central y base. */
+function MesaSalon({ cx, y, w, k = 1, pie = 100 }: { cx: number; y: number; w: number; k?: number; pie?: number }) {
+  return (
+    <g>
+      <rect x={cx - 9 * k} y={y + 20 * k} width={18 * k} height={pie * k} fill="#8a9bb8" />
+      <ellipse cx={cx} cy={y + 20 * k + pie * k} rx={70 * k} ry={10 * k} fill="#6d7f9e" />
+      <rect x={cx - w / 2} y={y} width={w} height={22 * k} rx={8 * k} fill="#f6f8fb" />
+      <rect x={cx - w / 2} y={y + 14 * k} width={w} height={8 * k} rx={4 * k} fill="#c3ccda" />
+    </g>
+  )
+}
+
+/** Tarjeta QR de sobremesa (tienda de cartón con la marca y el QR). */
+function TarjetaQrMesa({ x, y, k = 1 }: { x: number; y: number; k?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${k})`}>
+      <path d="M8 0 H92 L100 96 H0 Z" fill="#dfe6f0" />
+      <path d="M10 0 H90 L96 90 H4 Z" fill="#fff" stroke="#c3ccda" strokeWidth="2" />
+      <rect x="12" y="6" width="76" height="16" rx="4" fill={NAVY} />
+      <text x="50" y="18.5" fontSize="11" fontWeight="800" fill="#fff" textAnchor="middle">
+        Fred<tspan fill={AMARILLO}>OnBoard</tspan>
+      </text>
+      <g transform="translate(24 28)">
+        <Qr size={52} />
+      </g>
+    </g>
+  )
+}
+
+/** Taza blanca sobre la mesa. */
+function TazaMesa({ x, y, k = 1 }: { x: number; y: number; k?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${k})`}>
+      <path d="M26 6 q10 0 9 9 q-1 8 -11 7" fill="none" stroke="#fff" strokeWidth="4" />
+      <path d="M0 0 H28 L25 26 H3 Z" fill="#fff" stroke="#c3ccda" strokeWidth="1.5" />
+      <rect x="1" y="8" width="26" height="5" fill={NAVY} />
+    </g>
+  )
+}
+
+/** Pasajeros del fondo, sentados en los sofás corridos: [x, color, moño]. */
+const SL_FONDO: [number, string, boolean][] = [
+  [250, '#2a4a85', true],
+  [520, '#4b6aa3', false],
+  [1330, '#3a5c99', false],
+  [1700, '#2f5293', true],
+  [1960, '#5674ad', false],
+]
 
 /**
- * Filas del fondo del salón en un único SVG plano (perspectiva falsa). Se dibuja sobre un plano en
- * z = SL_FONDO_Z, proyectando cada punto (x, y, z) desde la cámara nominal del travelling para que
- * caiga donde lo vería la cámara: x' = (x + cx)·k − cx, y' = y·k, con k = (p − Zplano − cz)/(p − z − cz).
- * Así todas las filas son regulares y convergen al punto de fuga, igual que las dos filas 3D.
- * Orden de pintado: de la fila más lejana a la más cercana; en cada fila, respaldos, cojines,
- * pasajeros y faldones. La bruma se aplica por fila (sube con la distancia).
+ * El salón dibujado en un único SVG plano (se rasteriza una vez): techo con luces, pared con las
+ * ventanas recortadas (evenodd), sofás corridos con mesas al fondo y, delante, la pasajera sentada a
+ * una mesa con su móvil y la tarjeta QR de sobremesa. Colores planos; ningún filtro.
  */
-function ButacasFondo() {
+function SalonDibujo() {
   const uid = useId().replace(/:/g, '')
-  const filas = useMemo(() => {
-    const { x: cx, z: cz } = SL_CAM_NOM
-    const k = (z: number) => (SL_PERSP - SL_FONDO_Z - cz) / (SL_PERSP - z - cz)
-    const px = (x: number, z: number) => f1((x + cx) * k(z) - cx)
-    const py = (y: number, z: number) => f1(y * k(z))
-    const [rY0, rY1] = BUTACA.respaldoY
-    const [fY0, fY1] = BUTACA.faldonY
-    const a = BUTACA.ancho / 2
-    const af = BUTACA.faldon / 2
-    const zf = (z: number) => z + BUTACA.cojinFondo
-    return SL_FILAS.slice(SL_FILAS_3D)
-      .map((z, i) => {
-        const fila = i + SL_FILAS_3D
-        const kz = k(z)
-        const respaldos = SL_ASIENTOS.map((x) => rrect2(px(x - a, z), py(rY0, z), f1(BUTACA.ancho * kz), f1((rY1 - rY0) * kz), f1(30 * kz), f1(12 * kz)))
-        const fundas = SL_ASIENTOS.map((x) => rrect2(px(x - a + 10, z), py(rY0 + 8, z), f1((BUTACA.ancho - 20) * kz), f1(52 * kz), f1(20 * kz), f1(6 * kz)))
-        const filetes = SL_ASIENTOS.map((x) => `M${px(x - a + 10, z)} ${py(rY0 + 56, z)} H${px(x + a - 10, z)} V${py(rY0 + 60, z)} H${px(x - a + 10, z)} Z`)
-        const cojines = SL_ASIENTOS.map(
-          (x) =>
-            `M${px(x - a, z)} ${py(BUTACA.cojinY, z)} L${px(x + a, z)} ${py(BUTACA.cojinY, z)} L${px(x + a, zf(z))} ${py(BUTACA.cojinY, zf(z))} L${px(x - a, zf(z))} ${py(BUTACA.cojinY, zf(z))} Z`,
-        )
-        const kf = k(zf(z))
-        const faldones = SL_ASIENTOS.map((x) => rrect2(px(x - af, zf(z)), py(fY0, zf(z)), f1(BUTACA.faldon * kf), f1((fY1 - fY0) * kf), 0, f1(8 * kf)))
-        const pasajeros = SL_PASAJEROS_FONDO.filter(([, f]) => f === fila).map(([x]) => {
-          const zp = z + 70
-          return { x: px(x - 80, zp), y: py(60, zp), k: f1(k(zp) * 1000) / 1000 }
-        })
-        // Bruma: aumenta con la distancia; lo que queda tras el plano de bruma 3D (z ≤ −1900) se aclara más
-        const lejos = Math.min(1, Math.max(0, (-z - 700) / 1500)) * 0.28
-        const bruma = 1 - (1 - lejos) * (z <= -1900 ? 0.76 : 1)
-        return {
-          z,
-          respaldos: respaldos.join(' '),
-          fundas: fundas.join(' '),
-          filetes: filetes.join(' '),
-          cojines: cojines.join(' '),
-          faldones: faldones.join(' '),
-          pasajeros,
-          bruma: f1(bruma * 100) / 100,
-        }
-      })
-      .reverse()
-  }, [])
+  const huecos = SL_VENTANAS.map((x) => rrect(x, VENT.arriba, VENT.ancho, VENT.abajo - VENT.arriba, VENT.radio)).join(' ')
+  const pared = `M0 0 H${SL_W} V${SL_H} H0 Z ${huecos}`
   return (
-    <svg width={SL.mitad * 2} height={SL_ALTO} viewBox={`${-SL.mitad} ${SL.techo} ${SL.mitad * 2} ${SL_ALTO}`} className="sl-fondo-filas">
+    <svg className="sl-dibujo" width={SL_W} height={SL_H} viewBox={`0 0 ${SL_W} ${SL_H}`}>
       <defs>
-        <linearGradient id={`${uid}r`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#2c66bf" />
-          <stop offset=".45" stopColor="#1f4f9a" />
-          <stop offset="1" stopColor="#163d7c" />
+        <linearGradient id={`${uid}p`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#f6f1e6" />
+          <stop offset=".55" stopColor="#eceff4" />
+          <stop offset="1" stopColor="#dde4ee" />
         </linearGradient>
-        <linearGradient id={`${uid}f`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#f7f9fc" />
-          <stop offset="1" stopColor="#dbe3ef" />
+        <linearGradient id={`${uid}s`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#0f2c63" />
+          <stop offset="1" stopColor="#1b4186" />
         </linearGradient>
-        <linearGradient id={`${uid}c`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#163a78" />
-          <stop offset="1" stopColor="#2b62b6" />
-        </linearGradient>
-        <linearGradient id={`${uid}d`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#123272" />
-          <stop offset="1" stopColor="#081d45" />
-        </linearGradient>
-        <linearGradient id={`${uid}p`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#1a3a73" />
-          <stop offset="1" stopColor="#0b2150" />
-        </linearGradient>
+        <radialGradient id={`${uid}g`} cx=".5" cy=".5" r=".5">
+          <stop offset="0" stopColor="#bcd6ff" stopOpacity=".5" />
+          <stop offset="1" stopColor="#bcd6ff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${uid}v`} cx=".5" cy=".5" r=".75">
+          <stop offset=".6" stopColor="#030a1e" stopOpacity="0" />
+          <stop offset="1" stopColor="#030a1e" stopOpacity=".35" />
+        </radialGradient>
       </defs>
-      {filas.map((f) => (
-        <g key={f.z}>
-          <path d={f.respaldos} fill={`url(#${uid}r)`} />
-          <path d={f.fundas} fill={`url(#${uid}f)`} />
-          <path d={f.filetes} fill={AMARILLO} />
-          <path d={f.cojines} fill={`url(#${uid}c)`} />
-          {f.pasajeros.map((p, i) => (
-            <g key={i} transform={`translate(${p.x} ${p.y}) scale(${p.k})`} opacity={f1(0.85 * (1 - f.bruma * 0.6) * 100) / 100}>
-              <SiluetaPasajero relleno={`url(#${uid}p)`} />
-            </g>
-          ))}
-          <path d={f.faldones} fill={`url(#${uid}d)`} />
-          {f.bruma > 0.005 && <path d={`${f.respaldos} ${f.fundas} ${f.cojines} ${f.faldones}`} fill="#d6e2f2" opacity={f.bruma} />}
-        </g>
-      ))}
-    </svg>
-  )
-}
 
-/** Pared lateral del salón con las ventanas recortadas (evenodd), zócalo azul y filete amarillo. */
-function ParedSalon({ lado }: { lado: 'izq' | 'der' }) {
-  const uid = useId().replace(/:/g, '')
-  const W = SL_LARGO
-  const H = SL_ALTO
-  // En la pared izquierda el borde izquierdo del plano es el extremo cercano; en la derecha, el lejano
-  const xs = SL_VENTANAS.map((z) => (lado === 'izq' ? SL.cerca - z : z - SL.fondo))
-  const y0 = VENT.arriba - SL.techo
-  const alto = VENT.abajo - VENT.arriba
-  const huecos = xs.map((x) => rrect(x - VENT.ancho / 2, y0, VENT.ancho, alto, VENT.radio)).join(' ')
-  const pared = `M0 0 H${W} V${H} H0 Z ${huecos}`
-  const zocalo = 200 - SL.techo
-  const cerca = lado === 'izq' ? 0 : 1
-  const soleada = lado === 'izq'
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="sl-pared">
-      <defs>
-        <linearGradient id={`${uid}p`} x1={cerca} y1="0" x2={1 - cerca} y2="0">
-          <stop offset="0" stopColor={soleada ? '#f3f1ea' : '#e3e9f2'} />
-          <stop offset="1" stopColor="#aebfd8" />
-        </linearGradient>
-        <linearGradient id={`${uid}v`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#000" stopOpacity=".12" />
-          <stop offset=".25" stopColor="#000" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity=".08" />
-        </linearGradient>
-      </defs>
+      {/* Pared con las ventanas recortadas (el mar se ve a través de los huecos) */}
       <path d={pared} fill={`url(#${uid}p)`} fillRule="evenodd" />
-      <path d={pared} fill={`url(#${uid}v)`} fillRule="evenodd" />
-      <rect x="0" y={zocalo} width={W} height={H - zocalo} fill="#173b78" />
-      <rect x="0" y={zocalo - 12} width={W} height="6" fill={AMARILLO} />
-      {xs.map((x, i) => (
-        <g key={i}>
-          <path d={rrect(x - VENT.ancho / 2, y0, VENT.ancho, alto, VENT.radio)} fill="none" stroke="#c9d3e3" strokeWidth="14" />
-          <path
-            d={rrect(x - VENT.ancho / 2 + 7, y0 + 7, VENT.ancho - 14, alto - 14, VENT.radio - 7)}
-            fill="none"
-            stroke={soleada ? '#fff3d0' : '#8a9bb8'}
-            strokeOpacity={soleada ? 0.8 : 0.6}
-            strokeWidth="3"
-          />
+      {SL_VENTANAS.map((x) => (
+        <g key={x}>
+          <path d={rrect(x, VENT.arriba, VENT.ancho, VENT.abajo - VENT.arriba, VENT.radio)} fill="none" stroke="#c9d3e3" strokeWidth="16" />
+          <path d={rrect(x + 8, VENT.arriba + 8, VENT.ancho - 16, VENT.abajo - VENT.arriba - 16, VENT.radio - 8)} fill="none" stroke="#fff3d0" strokeOpacity=".8" strokeWidth="3" />
         </g>
       ))}
-    </svg>
-  )
-}
-
-/** Moqueta azul con la alfombra del pasillo. */
-function SueloSalon() {
-  return (
-    <div className="sl-moqueta">
-      <i className="sl-pasillo" />
-    </div>
-  )
-}
-
-/** Manchas de sol de las ventanas de la izquierda sobre la moqueta (entran hacia la cámara). */
-function SolSuelo() {
-  // El borde superior del plano del suelo es el extremo lejano: y local = z − fondo
-  const ys = SL_VENTANAS.map((z) => z - SL.fondo)
-  return (
-    <svg width={SL.mitad * 2} height={SL_LARGO} viewBox={`0 0 ${SL.mitad * 2} ${SL_LARGO}`} className="am-llena">
-      {ys.map((y, i) => (
-        <polygon key={i} points={`0,${y - 95} 0,${y + 95} 560,${y + 290} 560,${y + 110}`} fill="#ffd690" opacity=".2" />
+      {/* Techo con las líneas de luz */}
+      <rect x="0" y="0" width={SL_W} height="176" fill="#e6ebf3" />
+      <rect x="0" y="168" width={SL_W} height="10" fill="#c7d2e3" />
+      {[140, 600, 1060, 1520, 1980].map((x) => (
+        <g key={x}>
+          <rect x={x - 30} y="56" width="260" height="40" rx="20" fill="#fff" opacity=".55" />
+          <rect x={x} y="68" width="200" height="16" rx="8" fill="#fff" />
+        </g>
       ))}
+      {/* Letrero de la cafetería */}
+      <g transform="translate(1270 192)">
+        <rect width="560" height="44" rx="12" fill={AMARILLO} />
+        <text x="280" y="31" fontSize="26" fontWeight="700" fill={NAVY} textAnchor="middle">
+          Cafetería · Recogida <tspan fontWeight="800">FredOnBoard</tspan> →
+        </text>
+      </g>
+      {/* Pasamanos amarillo bajo las ventanas */}
+      <rect x="0" y="548" width={SL_W} height="8" fill={AMARILLO} />
+
+      {/* Suelo: moqueta azul con manchas de sol de las ventanas */}
+      <rect x="0" y="770" width={SL_W} height={SL_H - 770} fill={`url(#${uid}s)`} />
+      {SL_VENTANAS.map((x) => (
+        <polygon key={x} points={`${x + 20},780 ${x + 250},780 ${x + 330},${SL_H} ${x - 40},${SL_H}`} fill="#ffd690" opacity=".08" />
+      ))}
+
+      {/* Fondo: sofás corridos bajo las ventanas, mesas y pasajeros sentados */}
+      <BancoCorrido x={110} w={940} y={590} alto={110} k={0.8} />
+      <BancoCorrido x={1190} w={940} y={590} alto={110} k={0.8} />
+      {SL_FONDO.map(([x, c, m]) => (
+        <g key={x} transform={`translate(${x - 64} 520) scale(0.8)`}>
+          <Silueta c={c} mono={m} luz={false} />
+        </g>
+      ))}
+      {[380, 1520, 1830].map((x) => (
+        <MesaSalon key={x} cx={x} y={672} w={230} k={0.8} pie={110} />
+      ))}
+      <TazaMesa x={300} y={650} k={0.8} />
+      <TazaMesa x={1560} y={650} k={0.8} />
+      <TarjetaQrMesa x={420} y={597} k={0.8} />
+      <TarjetaQrMesa x={1760} y={597} k={0.8} />
+
+      {/* Delante, a la derecha: dos pasajeros en otro banco corrido, a su mesa */}
+      <BancoCorrido x={1360} w={760} y={770} alto={160} k={1.3} />
+      <g transform="translate(1440 610) scale(1.4)">
+        <Silueta c="#24457f" mono />
+      </g>
+      <g transform="translate(1750 625) scale(1.36)">
+        <Silueta c="#3d5f9c" />
+      </g>
+      <MesaSalon cx={1740} y={1000} w={620} k={1.4} pie={200} />
+      <TazaMesa x={1560} y={952} k={1.5} />
+      <TarjetaQrMesa x={1850} y={884} k={1.25} />
+
+      {/* La pasajera: sentada en un banco corrido, a su mesa, con el móvil en la mano */}
+      <BancoCorrido x={380} w={820} y={780} alto={160} k={1.3} />
+      <g transform="translate(1000 650) scale(1.36)">
+        <Silueta c="#3a5c99" />
+      </g>
+      <rect x="655" y="790" width="300" height="230" fill={`url(#${uid}g)`} />
+      <g transform="translate(690 640) scale(1.45)">
+        <Silueta c="#1a3a73" mono />
+        <rect x="66" y="168" width="28" height="46" rx="6" fill="#dbe8ff" transform="rotate(-8 80 191)" />
+        <rect x="70" y="174" width="20" height="8" rx="2" fill={AMARILLO} transform="rotate(-8 80 191)" />
+      </g>
+      <MesaSalon cx={790} y={1000} w={680} k={1.4} pie={200} />
+      <TarjetaQrMesa x={520} y={884} k={1.25} />
+
+      {/* Viñeteado suave (va pintado: no es una capa aparte) */}
+      <rect x="0" y="0" width={SL_W} height={SL_H} fill={`url(#${uid}v)`} />
     </svg>
   )
 }
 
 /* ═════════════════════════ Interior 2: la cafetería (recogida) ═════════════════════════ */
 
-// Mundo de la cafetería: barra delante (frente en z = 0), barra trasera con la máquina de café y
-// pared del fondo con la pantalla de pedidos. El ojo está a ~1,2 m sobre la encimera.
-const BR = { encimera: 330, suelo: 640, techo: -650, fondo: -1100, encFondo: -400, trasera: -900 }
-const BR_VITRINA = { x: 575, z: -210, ancho: 490, fondo: 240, alto: 230 }
-const BR_LECTOR = { x: -230, z: -80 }
-const BR_BANDEJA_X = 130
+// Ilustración 2D plana, con la misma técnica que el salón: un SVG estático pintado a su tamaño final
+// (algo mayor que el lienzo) dentro de la «cámara» (un solo transform 2D con escala ≤ 1 y un giro
+// leve), y encima solo capas pequeñas para lo que se mueve: la pantalla de pedidos, el vapor, el LED
+// del lector y la bandeja. Nada en 3D salvo el móvil del primer plano.
+const BR_W = 2240
+const BR_H = 1290
+/** Cajas en px de la capa de la cafetería (a escala 1 el lienzo ve x 160–2080, y 105–1185). */
+const BR_PANTALLA = { x: 620, y: 150, ancho: 620, alto: 300 }
+const BR_MAQUINA = { x: 820, y: 455, k: 0.75 }
+const BR_VAPOR = { x: 805, y: 340 }
+const BR_LECTOR = { x: 830, y: 800 }
+const BR_BANDEJA = { x: 990, y: 790, ancho: 400, alto: 210 }
+const BR_ENCIMERA = 930
 
 const fDollyBarra = rampa(BARRA - 0.45, C0 + 1.6, cubicBezier(0.3, 0.1, 0.4, 1))
-const fB27S = tramos([[B27, 0.6], [B27 + 0.2, 1.08], [B27 + 0.38, 1]], [easeOut, easeInOut])
+const fB27S = tramos([[B27, 0.6], [B27 + 0.3, 1]], cubicBezier(0.2, 0.9, 0.3, 1))
 const fB27O = rampa(B27, B27 + 0.12)
 const fRayoO = ventana(ESCANEO, ENTREGADO + 0.05, 0.12, 0.2)
 const fLedOk = ventana(ENTREGADO, ENTREGADO + 1.2, 0.05, 0.6)
@@ -3007,114 +2927,45 @@ const fLedOk = ventana(ENTREGADO, ENTREGADO + 1.2, 0.05, 0.6)
 /** Momento desde el que la cafetería está montada y pintada (con opacidad 0,001) antes de verse. */
 const BARRA_PRE = BARRA - PRE
 /** Primer tramo del pre-pintado: cámara, bandeja y móvil en su pose final (máxima resolución). */
-const prePoseBarra = (v: number) => v >= BARRA_PRE && v < BARRA_PRE + PRE_POSE
+const prePoseBarra = (v: number) => (v >= BARRA_PRE && v < BARRA_PRE + PRE_POSE) || v < BARRA_INI[1]
 
 function Barra() {
   const reduce = useContext(Reducido)
-  const o = useT((v) => Math.max(fBarraO(v), v >= BARRA_PRE ? 0.001 : 0))
-  const vis = useT((v) => (v >= BARRA_PRE ? 'inherit' : 'hidden'))
-  const mundo = useT((v) => {
-    if (reduce) return 'translate3d(0px, 0px, 100px)'
+  const o = useT((v) => Math.max(fBarraO(v), v >= BARRA_PRE || (!reduce && dentro(v, BARRA_INI)) ? 0.001 : 0))
+  const vis = useT((v) => (v >= BARRA_PRE || (!reduce && v >= BARRA_INI[0]) ? 'inherit' : 'hidden'))
+  const cam = useT((v) => {
+    if (reduce) return 'none'
     const u = prePoseBarra(v) ? 1 : fDollyBarra(v)
-    return `rotateZ(${ola(v) * 0.45}deg) translate3d(${30 - 60 * u}px, ${ola(v, 0.9) * 4}px, ${200 * u}px)`
+    return `translate(${30 * (1 - u)}px, ${ola(v, 0.9) * 3}px) rotate(${ola(v) * 0.4}deg) scale(${0.92 + 0.08 * u})`
   })
-  const bandeja = useT(
-    (v) =>
-      `translate3d(${BR_BANDEJA_X}px, ${BR.encimera}px, ${reduce ? (v >= BANDEJA ? BANDEJA_Z[1] : BANDEJA_Z[0]) : prePoseBarra(v) ? BANDEJA_Z[1] : fBandejaZ(v)}px)`,
-  )
+  // La bandeja avanza por la encimera hacia la cámara: baja un poco y crece hasta su tamaño final (1)
+  const bandeja = useT((v) => {
+    const u = reduce ? (v >= BANDEJA ? 1 : 0) : prePoseBarra(v) ? 1 : fBandeja(v)
+    return `translateY(${-70 * (1 - u)}px) scale(${0.78 + 0.22 * u})`
+  })
   const rayo = useT(fRayoO)
   const uid = useId().replace(/:/g, '')
   const led = useT(fLedOk)
-  const ojo = useT((v) => (reduce ? 0 : ola(v, 0.4) * 8))
 
   return (
     <motion.div className="am-capa br" style={{ opacity: o, visibility: vis, zIndex: 2 }}>
-      <div className="m3-camara br-camara">
-        <motion.div className="m3-mundo" style={{ transform: mundo }}>
-          <div className="m3-ancla">
-            {/* Pared del fondo: pantalla de pedidos, ojos de buey y balda con tazas */}
-            <Plano w={4000} h={BR.suelo - BR.techo} className="br-pared" tf={`translate3d(0px, ${(BR.suelo + BR.techo) / 2}px, ${BR.fondo}px)`}>
-              <div className="br-balda" style={{ left: 2000 - 1500, top: -40 - BR.techo }}>
-                {Array.from({ length: 8 }, (_, i) => (
-                  <i key={i} />
-                ))}
-              </div>
-              {[1050, 1450].map((x) => (
-                <div key={x} className="br-ojo" style={{ left: 2000 + x - 80, top: -170 - BR.techo - 80 }}>
-                  <motion.i style={{ y: ojo }} />
-                </div>
-              ))}
-              <div className="br-pantalla" style={{ left: 2000 - 380, top: -470 - BR.techo }}>
-                <PantallaPedidos />
-              </div>
-            </Plano>
-            <Plano w={4000} h={1400} className="br-techo" tf={`translate3d(0px, ${BR.techo}px, -400px) rotateX(-90deg)`} />
-
-            {/* Barra trasera y máquina de café */}
-            <Plano w={3800} h={BR.trasera - BR.fondo} className="br-trasera-top" tf={`translate3d(0px, ${BR.encimera}px, ${(BR.trasera + BR.fondo) / 2}px) rotateX(90deg)`} />
-            <Plano w={3800} h={BR.suelo - BR.encimera} className="br-trasera" tf={`translate3d(0px, ${(BR.suelo + BR.encimera) / 2}px, ${BR.trasera}px)`} />
-            <Plano w={620} h={400} tf={`translate3d(150px, ${BR.encimera - 200}px, -990px)`}>
-              <MaquinaCafe />
-            </Plano>
-            <Plano w={160} h={240} tf={`translate3d(-90px, 60px, -980px)`}>
-              <Vapor />
-            </Plano>
-
-            {/* Letrero colgante de recogida */}
-            <Plano w={580} h={110} className="br-letrero" tf="translate3d(-230px, -505px, -520px)">
-              <span>Recogida</span>
-              <b>
-                Fred<em>OnBoard</em>
-              </b>
-            </Plano>
-
-            {/* Barra principal */}
-            <Plano w={3600} h={-BR.encFondo} className="br-encimera" tf={`translate3d(0px, ${BR.encimera}px, ${BR.encFondo / 2}px) rotateX(90deg)`} />
-            <Plano w={3600} h={BR.suelo - BR.encimera} className="br-frente" tf={`translate3d(0px, ${(BR.suelo + BR.encimera) / 2}px, 0px)`} />
-            {/* (sin marca en el frente: con el travelling quedaba medio tapada y asomaba un «Fr»; la marca ya va en el letrero colgante) */}
-
-            {/* Vitrina con bocadillos */}
-            <div className="g3" style={{ transform: `translate3d(${BR_VITRINA.x}px, 0px, ${BR_VITRINA.z}px)` }}>
-              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.alto} className="br-vitrina-fondo" tf={`translate3d(0px, ${BR.encimera - BR_VITRINA.alto / 2}px, ${-BR_VITRINA.fondo / 2}px)`} />
-              {/* Una fila de bocadillos = un plano (misma z para los tres) */}
-              <Plano w={BR_VITRINA.ancho} h={130 * BOC_PROP} tf={`translate3d(0px, ${BR.encimera - 3 - (130 * BOC_PROP) / 2}px, -40px)`}>
-                <FilaBocadillos xs={[-150, 0, 150]} size={130} />
-              </Plano>
-              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.fondo} className="br-vitrina-balda" tf={`translate3d(0px, ${BR.encimera - 118}px, 0px) rotateX(90deg)`} />
-              <Plano w={BR_VITRINA.ancho} h={110 * BOC_PROP} tf={`translate3d(0px, ${BR.encimera - 121 - (110 * BOC_PROP) / 2}px, 20px)`}>
-                <FilaBocadillos xs={[-110, 40, 190]} size={110} />
-              </Plano>
-              <Plano w={BR_VITRINA.fondo} h={BR_VITRINA.alto} className="br-cristal lado" tf={`translate3d(${-BR_VITRINA.ancho / 2}px, ${BR.encimera - BR_VITRINA.alto / 2}px, 0px) rotateY(90deg)`} />
-              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.fondo} className="br-cristal techo" tf={`translate3d(0px, ${BR.encimera - BR_VITRINA.alto}px, 0px) rotateX(90deg)`} />
-              <Plano w={BR_VITRINA.ancho} h={BR_VITRINA.alto} className="br-cristal" tf={`translate3d(0px, ${BR.encimera - BR_VITRINA.alto / 2}px, ${BR_VITRINA.fondo / 2}px)`}>
-                <span className="br-precio">Bocadillos · 4,50 €</span>
-              </Plano>
-            </div>
-
-            {/* Lector de QR */}
-            <Plano w={130} h={170} tf={`translate3d(${BR_LECTOR.x}px, ${BR.encimera - 85}px, ${BR_LECTOR.z}px)`}>
-              <Lector led={led} />
-            </Plano>
-
-            {/* Bandeja con el café y el bocadillo (se desliza al frente al entregar) */}
-            <motion.div className="g3" style={{ transform: bandeja }}>
-              <Plano w={340} h={220} className="br-bandeja" tf="translate3d(0px, -3px, 0px) rotateX(90deg)" />
-              <Plano w={74} h={34} className="br-ticket" tf="translate3d(-120px, -20px, -70px)">
-                B-27
-              </Plano>
-              <Plano w={110} h={128} tf="translate3d(-70px, -67px, 10px)">
-                <TazaCafe />
-              </Plano>
-              <Plano w={150} h={150 * BOC_PROP} tf={`translate3d(75px, ${-3 - (150 * BOC_PROP) / 2}px, 40px)`}>
-                <BocadilloIcono size={150} />
-              </Plano>
-            </motion.div>
-          </div>
+      <motion.div className="br-cam" style={{ transform: cam, width: BR_W, height: BR_H, left: (1920 - BR_W) / 2, top: (1080 - BR_H) / 2 }}>
+        <BarraDibujo />
+        <div className="br-pantalla" style={{ left: BR_PANTALLA.x, top: BR_PANTALLA.y, width: BR_PANTALLA.ancho, height: BR_PANTALLA.alto }}>
+          <PantallaPedidos />
+        </div>
+        <div className="br-vapor-pos" style={{ left: BR_VAPOR.x, top: BR_VAPOR.y }}>
+          <Vapor />
+        </div>
+        <div className="br-lector-pos" style={{ left: BR_LECTOR.x, top: BR_LECTOR.y }}>
+          <Lector led={led} />
+        </div>
+        <motion.div className="br-bandeja-pos" style={{ left: BR_BANDEJA.x, top: BR_BANDEJA.y, width: BR_BANDEJA.ancho, height: BR_BANDEJA.alto, transform: bandeja }}>
+          <BandejaPedido />
         </motion.div>
-      </div>
-      <div className="am-capa br-luz" />
-      {/* Haz del lector hacia el QR del móvil */}
-      <motion.svg className="am-capa br-rayo" viewBox="0 0 1920 1080" style={{ opacity: rayo }}>
+      </motion.div>
+      {/* Haz del lector hacia el QR del móvil (capa pequeña, solo su caja) */}
+      <motion.svg className="br-rayo" viewBox="540 430 170 320" width="170" height="320" style={{ opacity: rayo }}>
         <defs>
           <linearGradient id={`${uid}r`} x1="700" y1="738" x2="552" y2="520" gradientUnits="userSpaceOnUse">
             <stop offset="0" stopColor="#ffcc00" stopOpacity=".75" />
@@ -3125,6 +2976,155 @@ function Barra() {
       </motion.svg>
       <MovilBarra />
     </motion.div>
+  )
+}
+
+/** Bandeja con el café, el bocadillo y el ticket B-27 (vista de frente, a su tamaño final). */
+function BandejaPedido() {
+  return (
+    <svg viewBox="0 0 400 210" width="400" height="210" className="br-bandeja-svg">
+      <path d="M30 150 H370 L392 196 Q394 206 382 206 H18 Q6 206 8 196 Z" fill="#173f80" />
+      <path d="M30 150 H370 L376 162 H24 Z" fill="#1f4f9a" />
+      <rect x="40" y="128" width="80" height="34" rx="6" fill="#fff" />
+      <rect x="40" y="128" width="6" height="34" fill={AMARILLO} />
+      <text x="84" y="152" fontSize="20" fontWeight="800" fill={NAVY} textAnchor="middle">
+        B-27
+      </text>
+      <g transform="translate(120 40)">
+        <TazaCafe />
+      </g>
+      <g transform="translate(220 112)">
+        <BocadilloIcono size={150} />
+      </g>
+    </svg>
+  )
+}
+
+/**
+ * La cafetería en un único SVG plano (se rasteriza una vez): techo con lámparas, pared con ojos de
+ * buey, balda de tazas, letrero colgante de recogida, barra trasera con la cafetera, y delante la
+ * barra principal con la vitrina de bocadillos. Colores planos; ningún filtro.
+ */
+function BarraDibujo() {
+  const uid = useId().replace(/:/g, '')
+  return (
+    <svg className="br-dibujo" width={BR_W} height={BR_H} viewBox={`0 0 ${BR_W} ${BR_H}`}>
+      <defs>
+        <linearGradient id={`${uid}p`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#e9eef6" />
+          <stop offset=".7" stopColor="#dfe6f0" />
+          <stop offset="1" stopColor="#cfd9e7" />
+        </linearGradient>
+        <linearGradient id={`${uid}e`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c9d3e2" />
+          <stop offset=".7" stopColor="#eef2f8" />
+          <stop offset="1" stopColor="#fff" />
+        </linearGradient>
+        <linearGradient id={`${uid}m`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#8fb8e6" />
+          <stop offset=".46" stopColor="#d3e3f3" />
+          <stop offset=".5" stopColor="#ffe6b3" />
+          <stop offset=".51" stopColor="#3f78c0" />
+          <stop offset="1" stopColor="#0b3478" />
+        </linearGradient>
+        <radialGradient id={`${uid}l`} cx=".5" cy=".5" r=".5">
+          <stop offset="0" stopColor="#fff0d2" stopOpacity=".9" />
+          <stop offset=".25" stopColor="#fff0d2" stopOpacity=".25" />
+          <stop offset="1" stopColor="#fff0d2" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${uid}v`} cx=".5" cy=".5" r=".75">
+          <stop offset=".6" stopColor="#030a1e" stopOpacity="0" />
+          <stop offset="1" stopColor="#030a1e" stopOpacity=".4" />
+        </radialGradient>
+      </defs>
+
+      {/* Pared del fondo con paneles */}
+      <rect x="0" y="0" width={BR_W} height="900" fill={`url(#${uid}p)`} />
+      {Array.from({ length: 7 }, (_, i) => (
+        <rect key={i} x={318 + i * 320} y="120" width="2" height="640" fill="#0b3478" opacity=".07" />
+      ))}
+      {/* Techo con lámparas */}
+      <rect x="0" y="0" width={BR_W} height="120" fill="#0f2a57" />
+      <rect x="0" y="112" width={BR_W} height="8" fill="#16376f" />
+      {[300, 760, 1220, 1680, 2140].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy="96" r="70" fill={`url(#${uid}l)`} />
+          <circle cx={x} cy="96" r="12" fill="#fff0d2" />
+        </g>
+      ))}
+      {/* Ojos de buey */}
+      {[1560, 1900].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy="420" r="80" fill={`url(#${uid}m)`} />
+          <circle cx={x} cy="420" r="73" fill="none" stroke="#c9d3e3" strokeWidth="14" />
+          <circle cx={x} cy="420" r="66" fill="none" stroke="#8a9bb8" strokeWidth="3" />
+        </g>
+      ))}
+      {/* Letrero colgante de recogida */}
+      <g transform="translate(1440 150)">
+        <rect x="80" y="-40" width="3" height="40" fill="#8a9bb8" />
+        <rect x="497" y="-40" width="3" height="40" fill="#8a9bb8" />
+        <rect width="580" height="110" rx="18" fill={AMARILLO} />
+        <text x="290" y="40" fontSize="20" fontWeight="700" letterSpacing="3.6" fill={NAVY} textAnchor="middle">
+          RECOGIDA
+        </text>
+        <text x="290" y="90" fontSize="48" fontWeight="800" fill={NAVY} textAnchor="middle" letterSpacing="-1">
+          Fred<tspan fill="#1f5bb5">OnBoard</tspan>
+        </text>
+      </g>
+      {/* Balda con tazas */}
+      <g transform="translate(1320 610)">
+        <rect x="0" y="84" width="760" height="16" fill="#b9c6da" />
+        {Array.from({ length: 7 }, (_, i) => (
+          <g key={i} transform={`translate(${40 + i * 100} 18)`}>
+            <rect width="58" height="66" rx="10" fill="#f2f5fa" />
+            <rect width="58" height="8" rx="3" fill={NAVY} />
+          </g>
+        ))}
+      </g>
+
+      {/* Barra trasera con la cafetera */}
+      <rect x="0" y="740" width={BR_W} height="22" fill="#2a3f66" />
+      <rect x="0" y="762" width={BR_W} height="170" fill="#12306a" />
+      {Array.from({ length: 38 }, (_, i) => (
+        <rect key={i} x={58 + i * 60} y="762" width="2" height="170" fill="#0e2858" />
+      ))}
+      <rect x="0" y="762" width={BR_W} height="4" fill="#3b5a92" />
+      <g transform={`translate(${BR_MAQUINA.x} ${BR_MAQUINA.y}) scale(${BR_MAQUINA.k})`}>
+        <MaquinaCafe />
+      </g>
+
+      {/* Barra principal: encimera clara y frente azul con filete amarillo */}
+      <rect x="0" y={BR_ENCIMERA} width={BR_W} height="70" fill={`url(#${uid}e)`} />
+      <rect x="0" y={BR_ENCIMERA + 70} width={BR_W} height="12" fill={AMARILLO} />
+      <rect x="0" y={BR_ENCIMERA + 82} width={BR_W} height={BR_H - BR_ENCIMERA - 82} fill={NAVY} />
+      <rect x="0" y={BR_ENCIMERA + 82} width={BR_W} height="30" fill="#000" opacity=".25" />
+
+      {/* Vitrina con bocadillos */}
+      <g transform="translate(1520 720)">
+        <rect x="0" y="0" width="480" height="232" rx="8" fill="#e3ebf6" opacity=".85" />
+        <rect x="0" y="112" width="480" height="8" fill="#fff" opacity=".7" />
+        {[30, 175, 320].map((x) => (
+          <g key={x} transform={`translate(${x} 58)`}>
+            <BocadilloIcono size={120} />
+          </g>
+        ))}
+        {[60, 210, 350].map((x) => (
+          <g key={x} transform={`translate(${x} 175)`}>
+            <BocadilloIcono size={110} />
+          </g>
+        ))}
+        <path d="M0 0 H480 V232 H0 Z" fill="none" stroke="#fff" strokeOpacity=".8" strokeWidth="3" />
+        <path d="M20 0 L110 0 L40 232 L-10 232 Z M300 0 L330 0 L260 232 L230 232 Z" fill="#fff" opacity=".25" />
+        <rect x="16" y="196" width="190" height="26" rx="8" fill="#fff" opacity=".9" />
+        <text x="111" y="215" fontSize="15" fontWeight="700" fill={NAVY} textAnchor="middle">
+          Bocadillos · 4,50 €
+        </text>
+      </g>
+
+      {/* Viñeteado suave (pintado: no es una capa aparte) */}
+      <rect x="0" y="0" width={BR_W} height={BR_H} fill={`url(#${uid}v)`} />
+    </svg>
   )
 }
 
@@ -3296,11 +3296,14 @@ function MovilBarra() {
     return `translate3d(${fRX(v)}px, ${y}px, ${fRZ(v)}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${fRRZ(v)}deg) scale(${fRSC(v)})`
   })
   const reflejo = useT((v) => (reduce ? -150 : -fRRY(v) * 7 - fRRZ(v) * 6))
+  // Su pre-pintado (12 láminas del canto) empieza ya bajo el velo opaco, cuando el mar se ha apagado:
+  // así no se suma al coste del mar durante el pre-pintado de la cafetería
+  const visMovil = useT((v) => (v >= BARRA - 0.12 ? 'inherit' : 'hidden'))
   const opacidad = useT((v) =>
     Math.max(v < BARRA + 0.9 ? 0.001 : 0, reduce ? rampa(BARRA + 0.9, BARRA + 1.3)(v) * (1 - rampa(C0, C0 + 0.8)(v)) : fMovilRO(v)),
   )
   return (
-    <motion.div className="am-capa m3-camara-mar" style={{ opacity: opacidad }}>
+    <motion.div className="am-capa m3-camara-mar" style={{ opacity: opacidad, visibility: visMovil }}>
       <div className="m3-ancla">
         <Movil3D pose={pose} reflejo={reflejo}>
           <div className="m3-scr ap">
@@ -3398,19 +3401,6 @@ function BocadilloIcono({ size = 56 }: { size?: number }) {
       <path d="M27 15 q7 -3 12 4 M47 13 q7 -3 12 4 M67 13 q7 -3 12 4 M87 15 q6 -2 10 4" fill="none" stroke="#f6d39a" strokeWidth="3" strokeLinecap="round" />
       <path d="M30 11 Q60 7 92 11" fill="none" stroke="#fff3d6" strokeOpacity=".55" strokeWidth="2" strokeLinecap="round" />
     </svg>
-  )
-}
-
-/** Varios bocadillos en una fila (un único plano), centrados en las x dadas (px desde el centro). */
-function FilaBocadillos({ xs, size }: { xs: number[]; size: number }) {
-  return (
-    <div className="am-llena">
-      {xs.map((x) => (
-        <span key={x} className="br-bocadillo" style={{ left: `calc(50% + ${x - size / 2}px)` }}>
-          <BocadilloIcono size={size} />
-        </span>
-      ))}
-    </div>
   )
 }
 

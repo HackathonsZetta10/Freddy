@@ -220,7 +220,7 @@ function AppFO({ paso, activa }: P) {
         >
           <div className="tag">Nuevo · FredOnBoard</div>
           <div className="tit">Pide tu desayuno a bordo</div>
-          <div className="txt">Desde tu asiento. Lo recoges en barra, sin colas.</div>
+          <div className="txt">Sin levantarte. Lo recoges en barra, sin colas.</div>
           <div className="pie">
             <span className="btn">Pedir ahora →</span>
             <span className="plus">+ Plus Points</span>
@@ -279,7 +279,7 @@ function AppFO({ paso, activa }: P) {
 }
 
 function SPlus({ paso, activa }: P) {
-  const lista = ['Abre la app de siempre', 'Pide desde su asiento, con franja de recogida', 'Suma Plus Points con el pedido']
+  const lista = ['Abre la app de siempre', 'Pide sin levantarse, con franja de recogida', 'Suma Plus Points con el pedido']
   return (
     <div className="pr-slide mk mk-plus">
       <div className="mk-plus-grid">
@@ -453,7 +453,7 @@ function Push({ ver }: { ver: boolean }) {
             <span>ahora</span>
           </div>
           <div className="t">Ya estás a bordo del Bajamar Express</div>
-          <div className="d">Tu café te espera: pídelo desde tu asiento y recógelo a las 08:30, sin colas.</div>
+          <div className="d">Tu café te espera: pídelo desde tu mesa y recógelo a las 08:30, sin colas.</div>
         </div>
         <span className="mk-anota">Aviso nuevo</span>
       </div>
@@ -890,7 +890,7 @@ function LinkedIn() {
         <p>
           <b>Talento canario a bordo.</b>
         </p>
-        <p>Un equipo del programa Talento Canario ha diseñado FredOnBoard: pedir en la cafetería del Bajamar Express desde el asiento y recoger sin colas.</p>
+        <p>Un equipo del programa Talento Canario ha diseñado FredOnBoard: pedir en la cafetería del Bajamar Express sin levantarte y recoger sin colas.</p>
         <p>Lo probaremos en un piloto de 6 semanas entre Santa Cruz y Agaete. Talento que se forma aquí y se queda aquí.</p>
         <p className="tags">#TalentoCanario #Zetta10 #Innovación</p>
         <div className="img">
@@ -1133,7 +1133,7 @@ function STv({ activa }: { activa: boolean }) {
         <div className="mk-r-esc t2" style={k(1)}>
           <div className="txt">
             <span className="pop g" style={v({ '--i': 0 })}>
-              Pídelo desde tu asiento.
+              Pídelo sin levantarte.
             </span>
           </div>
           <div className="pie">
@@ -1179,7 +1179,7 @@ function STv({ activa }: { activa: boolean }) {
             </span>
           </div>
           <span className="pop m" style={v({ '--i': 2 })}>
-            Pide desde el asiento · recoge en barra
+            Pide desde tu mesa · recoge en barra
           </span>
         </div>
         <div className="mk-r-prog">
@@ -1199,12 +1199,12 @@ function STv({ activa }: { activa: boolean }) {
    Un punto a profundidad s (1 = primer plano) con desplazamiento x, y se proyecta en (562 + x·s, 300 + y·s). */
 const SAL = { w: 1124, h: 780, fx: 562, fy: 300, fondo: 0.3125 }
 const pt = (x: number, y: number, s: number) => `${SAL.fx + x * s},${SAL.fy + y * s}`
-// Ojo a 480 px del suelo y a 300 del techo (en primer plano); butacas de 240 de alto
+// Ojo a 480 px del suelo y a 300 del techo (en primer plano); mesas con bancos corridos de 240 de alto
 const SUELO = 480
 const TECHO = -300
 const ZOCALO = 140
 const FILAS = [0.42, 0.54, 0.72, 1]
-const PLAZAS = [-505, -325, -145, 145, 325, 505]
+const MESAS = [-390, 0, 390]
 const OJOS_BUEY = [0.9, 0.74, 0.6]
 
 function Salon() {
@@ -1246,22 +1246,40 @@ function Salon() {
           <stop offset="0" stopColor="#2563c4" />
           <stop offset="1" stopColor="#0b3478" />
         </linearGradient>
-        {/* Butaca vista desde atrás, en unidades de primer plano, con el origen en el suelo y en el centro */}
-        <g id="mk-butaca">
-          <ellipse cx="0" cy="-2" rx="96" ry="12" fill="rgba(0,0,0,.28)" />
-          <rect x="-62" y="-44" width="14" height="44" rx="3" fill="#232833" />
-          <rect x="48" y="-44" width="14" height="44" rx="3" fill="#232833" />
-          <rect x="-76" y="-204" width="152" height="166" rx="26" fill="url(#mk-s-resp)" />
-          <rect x="-76" y="-62" width="152" height="24" rx="8" fill="#082459" />
-          <rect x="-52" y="-150" width="104" height="70" rx="10" fill="rgba(255,255,255,.07)" />
-          <rect x="-66" y="-192" width="10" height="120" rx="5" fill="rgba(255,255,255,.14)" />
-          <rect x="-90" y="-112" width="16" height="72" rx="6" fill="#363d4b" />
-          <rect x="74" y="-112" width="16" height="72" rx="6" fill="#363d4b" />
-          <rect x="-92" y="-116" width="20" height="12" rx="5" fill="#4b5568" />
-          <rect x="72" y="-116" width="20" height="12" rx="5" fill="#4b5568" />
-          <rect x="-52" y="-240" width="104" height="60" rx="18" fill="#f4f6fa" stroke="#d3d9e3" strokeWidth="2" />
-          <rect x="-52" y="-196" width="104" height="10" rx="4" fill="#dfe4ec" />
-          <rect x="-20" y="-224" width="40" height="6" rx="3" fill="#ffcc00" />
+        {/* Mesa con dos bancos corridos (sin plazas numeradas: en el barco no hay asiento asignado), vista
+            desde atrás, en unidades de primer plano, con el origen en el suelo y en el centro */}
+        <g id="mk-mesa">
+          <ellipse cx="0" cy="-2" rx="170" ry="14" fill="rgba(0,0,0,.25)" />
+          {/* banco del otro lado de la mesa: respaldo y cojín */}
+          <rect x="-150" y="-236" width="300" height="96" rx="20" fill="url(#mk-s-resp)" />
+          <rect x="-140" y="-228" width="280" height="10" rx="5" fill="rgba(255,255,255,.18)" />
+          <rect x="-156" y="-146" width="312" height="22" rx="8" fill="#082459" />
+          {/* mesa */}
+          <rect x="-8" y="-126" width="16" height="80" fill="#8a96aa" />
+          <ellipse cx="0" cy="-46" rx="46" ry="7" fill="#6d7a90" />
+          <rect x="-132" y="-160" width="264" height="18" rx="6" fill="#f4f6fa" />
+          <rect x="-132" y="-148" width="264" height="8" rx="4" fill="#c9d1dd" />
+          {/* banco de este lado, de espaldas: respaldo corrido y patas */}
+          <rect x="-140" y="-44" width="12" height="44" rx="3" fill="#232833" />
+          <rect x="128" y="-44" width="12" height="44" rx="3" fill="#232833" />
+          <rect x="-156" y="-100" width="312" height="62" rx="20" fill="url(#mk-s-resp)" />
+          <rect x="-146" y="-92" width="10" height="44" rx="5" fill="rgba(255,255,255,.14)" />
+          <rect x="-156" y="-52" width="312" height="16" rx="6" fill="#082459" />
+        </g>
+        {/* Pasajeros sentados al otro lado de la mesa (siluetas sencillas) */}
+        <g id="mk-pasajero">
+          <circle cx="0" cy="-272" r="26" fill="#3b4f78" />
+          <path d="M-46 -160 C-46 -205 -30 -236 0 -238 C30 -236 46 -205 46 -160 Z" fill="#3b4f78" />
+        </g>
+        {/* Tarjeta QR de sobremesa */}
+        <g id="mk-qr-mesa">
+          <path d="M-26 0 L-22 -58 H22 L26 0 Z" fill="#fff" stroke="#c9d1dd" strokeWidth="2" />
+          <rect x="-18" y="-54" width="36" height="9" rx="2" fill="#0b3478" />
+          <rect x="-14" y="-40" width="28" height="28" fill="#0b3478" />
+          <rect x="-10" y="-36" width="8" height="8" fill="#fff" />
+          <rect x="2" y="-36" width="8" height="8" fill="#fff" />
+          <rect x="-10" y="-24" width="8" height="8" fill="#fff" />
+          <rect x="3" y="-23" width="4" height="4" fill="#fff" />
         </g>
       </defs>
 
@@ -1316,12 +1334,29 @@ function Salon() {
         </g>
       ))}
 
-      {/* Filas de butacas, de la del fondo a la primera, alineadas hacia la pantalla; las del fondo, algo veladas */}
-      {FILAS.map((s) => (
-        <g key={s} style={s < 1 ? { filter: `saturate(${1 - (1 - s) * 0.6}) brightness(${1 + (1 - s) * 0.3})` } : undefined}>
-          {PLAZAS.map((x) => (
-            <use key={x} href="#mk-butaca" transform={`translate(${SAL.fx + x * s} ${SAL.fy + SUELO * s}) scale(${s})`} />
+      {/* Filas de mesas con bancos corridos, de la del fondo a la primera; las del fondo, algo veladas
+          (con un velo plano encima, sin filtros) */}
+      {FILAS.map((s, i) => (
+        <g key={s}>
+          {MESAS.map((x, j) => (
+            <g key={x} transform={`translate(${SAL.fx + x * s} ${SAL.fy + SUELO * s}) scale(${s})`}>
+              <use href="#mk-mesa" />
+              {/* sentados en el banco del otro lado, de cara a nosotros: por delante de su respaldo */}
+              {(i + j) % 2 === 0 && <use href="#mk-pasajero" x={-60} />}
+              {(i + j) % 3 === 1 && <use href="#mk-pasajero" x={70} />}
+              {i === FILAS.length - 1 && j === 1 && <use href="#mk-qr-mesa" x={60} y={-160} />}
+            </g>
           ))}
+          {s < 1 && (
+            <rect
+              x={SAL.fx - (SAL.w / 2) * s}
+              y={SAL.fy + (SUELO - 300) * s}
+              width={SAL.w * s}
+              height={300 * s}
+              fill="#e6eaf1"
+              opacity={(1 - s) * 0.35}
+            />
+          )}
         </g>
       ))}
     </svg>
